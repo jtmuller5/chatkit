@@ -77,6 +77,9 @@ export function MessageMenu({
           <View
             style={{
               maxWidth: '100%',
+              // A reply keeps the width it had on the page; left to shrink, its Markdown
+              // wraps into a narrow column.
+              alignSelf: mine ? undefined : 'stretch',
               maxHeight: SNIPPET_MAX,
               overflow: 'hidden',
               backgroundColor: mine ? t.bubbleMine : t.surface,
