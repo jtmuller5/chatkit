@@ -66,7 +66,7 @@ export function MessageBubble({
         {!!message.text && (
           <Pressable
             ref={box}
-            accessibilityHint="Hold for actions"
+            accessibilityHint={onLongPress ? 'Hold for actions' : undefined}
             onLongPress={held}
             delayLongPress={320}
             style={{maxWidth: '86%', backgroundColor: t.bubbleMine, borderRadius: 18, borderBottomRightRadius: 6, paddingHorizontal: 14, paddingVertical: 9, opacity: message.pending ? 0.6 : 1}}>
@@ -81,7 +81,7 @@ export function MessageBubble({
     <View style={{paddingHorizontal: 14, paddingVertical: 6}}>
       {pictures}
       {files}
-      <Pressable ref={box} accessibilityHint="Hold for actions" onLongPress={held} delayLongPress={320}>
+      <Pressable ref={box} accessibilityHint={onLongPress ? 'Hold for actions' : undefined} onLongPress={held} delayLongPress={320}>
         {message.failed ? (
           <Text style={{color: t.error, fontSize: 15, lineHeight: 21}}>{message.text}</Text>
         ) : (

@@ -152,6 +152,33 @@ test('what the app draws between messages is kept in order, and an empty chat sh
   expect(texts(mount({items: [], empty: <Text>Ask anything</Text>}).tree)).toContain('Ask anything');
 });
 
+test('what was sent shows at once, and goes when the app has it or the send fails', async () => {
+  let finish!: () => void;
+  const onSend = jest.fn(() => new Promise<void>(resolve => (finish = resolve)));
+  const {tree} = mount({onSend});
+  type(tree, 'on its way');
+  await act(async () => {
+    byLabel(tree, 'Send').props.onPress();
+  });
+  expect(texts(tree)).toContain('on its way'); // shown while the server has not answered
+  expect(tree.root.findAll(n => n.props.accessibilityHint === 'Hold for actions' && n.props.onLongPress).length).toBe(2); // not the pending one
+  await act(async () => finish());
+  expect(texts(tree)).not.toContain('on its way'); // the app's own list takes over
+});
+
+test('completions are offered for what is typed and a tap takes one', () => {
+  const completions = (draft: string) =>
+    draft.startsWith('/') ? [{label: '/clear', detail: 'Start a fresh chat', insert: '/clear '}, {label: '/audit', insert: '/audit '}].filter(c => c.label.startsWith(draft)) : [];
+  const {tree} = mount({completions});
+  expect(texts(tree)).not.toContain('/clear');
+  type(tree, '/c');
+  expect(texts(tree)).toEqual(expect.arrayContaining(['/clear', 'Start a fresh chat']));
+  expect(texts(tree)).not.toContain('/audit');
+  act(() => byLabel(tree, '/clear').props.onPress());
+  expect(tree.root.findByProps({accessibilityLabel: 'Message'}).props.value).toBe('/clear ');
+  expect(texts(tree)).not.toContain('Start a fresh chat'); // "/clear " matches nothing now
+});
+
 test('the gateway stream is read a piece at a time', () => {
   const chunk = (o: object) => `data: ${JSON.stringify(o)}\n\n`;
   const first = chunk({choices: [{delta: {role: 'assistant', content: ''}}]}) + chunk({choices: [{delta: {content: 'Let me look. '}}]});

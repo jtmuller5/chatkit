@@ -13,4 +13,4 @@ export {darkTheme, lightTheme, useChatTheme} from './theme';
 export type {ChatTheme, Insets} from './theme';
 export {gateway, parseStream, useGatewayChat} from './gateway';
 export type {GatewayEvent, GatewayMessage} from './gateway';
-export type {Attachment, ChatImage, ChatItem, ChatMessage, ChatModel, ChatServices, MessageAction} from './types';
+export type {Attachment, ChatImage, ChatItem, ChatMessage, ChatModel, ChatServices, Completion, MessageAction} from './types';

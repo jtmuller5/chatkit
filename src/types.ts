@@ -60,3 +60,7 @@ export type ChatServices = {
   /** Open a message's picture full screen. */
   openImage?: (image: ChatImage) => void;
 };
+
+/** Something the composer offers while typing: a slash command, a file to mention.
+ * Tapping it replaces what is typed with [insert]. */
+export type Completion = {label: string; detail?: string; insert: string};

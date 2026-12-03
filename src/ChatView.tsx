@@ -1,5 +1,6 @@
-import React, {useMemo, useState} from 'react';
-import {ActivityIndicator, FlatList, Text, View} from 'react-native';
+import React, {useMemo, useRef, useState} from 'react';
+import {ActivityIndicator, FlatList, Pressable, ScrollView, Text, View} from 'react-native';
+import {ArrowDown} from 'lucide-react-native';
 
 import {Composer} from './Composer';
 import {Anchor, MessageBubble} from './MessageBubble';
@@ -7,7 +8,7 @@ import {builtInActions, MessageMenu} from './MessageMenu';
 import {ModelPicker, modelName} from './ModelPicker';
 import {Sheet} from './Sheet';
 import {useKit} from './theme';
-import type {Attachment, ChatItem, ChatMessage, ChatModel, MessageAction} from './types';
+import type {Attachment, ChatItem, ChatMessage, ChatModel, Completion, MessageAction} from './types';
 
 export type ChatViewProps = {
   /** The conversation, oldest first. `messageItems(messages)` makes it from plain messages. */
@@ -33,6 +34,8 @@ export type ChatViewProps = {
   /** More for the long-press menu, after Copy, Select text and Share: fork, rewind… */
   messageActions?: (message: ChatMessage) => {quick?: MessageAction[]; actions?: MessageAction[]};
   placeholder?: string;
+  /** Words already in the box when the chat opens: a message being edited after a rewind. */
+  initialDraft?: string;
   autoFocus?: boolean;
   /** No + button, whatever pickers the app lends. */
   canAttach?: boolean;
@@ -40,6 +43,12 @@ export type ChatViewProps = {
   empty?: React.ReactNode;
   /** A line above the composer that needs the person: an error. */
   notice?: string | null;
+  /**
+   * What to offer for what is typed so far: slash commands after a `/`, files after an
+   * `@`. Called on every change; an empty list shows nothing. A tap puts the
+   * completion's `insert` in the box.
+   */
+  completions?: (draft: string) => Completion[];
 };
 
 export const messageItems = (messages: ChatMessage[]): ChatItem[] => messages.map(message => ({kind: 'message', message}));
@@ -63,20 +72,31 @@ export function ChatView({
   onSettings,
   messageActions,
   placeholder,
+  initialDraft = '',
   autoFocus,
   canAttach,
   empty,
   notice,
+  completions,
 }: ChatViewProps) {
   const {theme: t, services, insets} = useKit();
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(initialDraft);
   const [staged, setStaged] = useState<Attachment[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [held, setHeld] = useState<{message: ChatMessage; anchor: Anchor} | null>(null);
   const [selecting, setSelecting] = useState<ChatMessage | null>(null);
+  // What was just sent, shown at once: the app's own copy arrives when its server answers.
+  const [sent, setSent] = useState<ChatMessage | null>(null);
+  // Scrolled up from the newest message: offer the way back down.
+  const [away, setAway] = useState(false);
+  const list = useRef<FlatList<ChatItem>>(null);
 
-  const data = useMemo(() => [...items].reverse(), [items]);
+  const data = useMemo(() => {
+    const all = sent ? [...items, {kind: 'message' as const, message: sent}] : items;
+    return [...all].reverse();
+  }, [items, sent]);
+  const offered = useMemo(() => completions?.(draft) ?? [], [completions, draft]);
 
   const send = async () => {
     const text = draft.trim();
@@ -85,9 +105,20 @@ export function ChatView({
     setDraft('');
     setStaged([]);
     setFailed(null);
+    setSent({
+      id: 'sending',
+      role: 'user',
+      text,
+      pending: true,
+      images: attachments.filter(a => a.kind === 'image').map(a => ({uri: a.uri})),
+      files: attachments.filter(a => a.kind === 'file').map(a => ({name: a.name})),
+    });
+    list.current?.scrollToOffset({offset: 0, animated: true});
     try {
       await onSend({text, attachments});
+      setSent(null);
     } catch (e) {
+      setSent(null);
       // Nothing was sent: what was typed comes back, unless something newer was typed since.
       setDraft(d => d || text);
       setStaged(s => (s.length ? s : attachments));
@@ -107,22 +138,33 @@ export function ChatView({
 
   return (
     <View style={{flex: 1, backgroundColor: t.bg}}>
-      {items.length === 0 && !busy && empty ? (
+      {items.length === 0 && !busy && !sent && empty ? (
         <View style={{flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24}}>{empty}</View>
       ) : (
         <FlatList
+          ref={list}
           data={data}
           inverted
+          // Inverted: the newest message is at offset 0.
+          onScroll={e => setAway(e.nativeEvent.contentOffset.y > 320)}
+          scrollEventThrottle={64}
           keyExtractor={item => (item.kind === 'message' ? `m-${item.message.id}` : item.key)}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{paddingVertical: 10}}
           ListHeaderComponent={busy ? <Working label={working} /> : null}
           renderItem={({item}) =>
             item.kind === 'message' ? (
-              <MessageBubble message={item.message} onLongPress={(message, anchor) => {
-                services.haptic?.();
-                setHeld({message, anchor});
-              }} />
+              <MessageBubble
+                message={item.message}
+                onLongPress={
+                  item.message.pending
+                    ? undefined
+                    : (message, anchor) => {
+                        services.haptic?.();
+                        setHeld({message, anchor});
+                      }
+                }
+              />
             ) : (
               <>{item.render()}</>
             )
@@ -130,6 +172,39 @@ export function ChatView({
         />
       )}
       <View style={{paddingHorizontal: 10, paddingTop: 6, paddingBottom: Math.max(insets.bottom, 8)}}>
+        {away && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Newest message"
+            hitSlop={6}
+            onPress={() => list.current?.scrollToOffset({offset: 0, animated: true})}
+            style={{position: 'absolute', right: 14, top: -46, width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: t.surface, borderWidth: 1, borderColor: t.line, elevation: 3}}>
+            <ArrowDown color={t.text} size={19} strokeWidth={2.25} />
+          </Pressable>
+        )}
+        {offered.length > 0 && (
+          <View style={{maxHeight: 232, marginBottom: 6, borderRadius: 16, borderWidth: 1, borderColor: t.line, backgroundColor: t.surface, overflow: 'hidden'}}>
+            <ScrollView keyboardShouldPersistTaps="handled">
+              {offered.map(c => (
+                <Pressable
+                  key={c.insert}
+                  accessibilityRole="button"
+                  accessibilityLabel={c.label}
+                  onPress={() => setDraft(c.insert)}
+                  style={({pressed}) => ({paddingHorizontal: 14, paddingVertical: 9, backgroundColor: pressed ? t.surfaceHigh : 'transparent'})}>
+                  <Text numberOfLines={1} style={{color: t.text, fontSize: 15, fontWeight: '600'}}>
+                    {c.label}
+                  </Text>
+                  {!!c.detail && (
+                    <Text numberOfLines={2} style={{color: t.muted, fontSize: 13, marginTop: 1}}>
+                      {c.detail}
+                    </Text>
+                  )}
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        )}
         {!!line && (
           <Text numberOfLines={3} style={{color: t.error, fontSize: 13, paddingHorizontal: 8, paddingBottom: 6}}>
             {line}
