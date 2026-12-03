@@ -1,5 +1,5 @@
-import React from 'react';
-import {Platform, Pressable, ScrollView, Text, View} from 'react-native';
+import React, {useEffect, useRef, useState} from 'react';
+import {Animated, Easing, PanResponder, Platform, Pressable, ScrollView, Text, View, useWindowDimensions} from 'react-native';
 import {Check, LucideIcon} from 'lucide-react-native';
 
 import {Layer} from './Layer';
@@ -8,7 +8,10 @@ import {useKit} from './theme';
 /**
  * A bottom sheet on a phone, a dialog in the middle of the window on the Mac: options,
  * pickers and short lists. A drag handle, a title, scrolling content, the bottom safe
- * area kept clear. A tap outside, or Back, closes it.
+ * area kept clear. A tap outside, Back, or dragging the handle down closes it.
+ *
+ * On a phone it slides up from the bottom while the page behind darkens, and slides back
+ * down when closed (it stays mounted until it is off screen). On the Mac the dialog fades.
  */
 export function Sheet({
   open,
@@ -23,31 +26,75 @@ export function Sheet({
 }) {
   const {theme: t, insets} = useKit();
   const mac = Platform.OS === 'macos';
+  const {height: screen} = useWindowDimensions();
+  // 0 is closed (off screen, no dim), 1 is open. `drag` is a finger pulling it down.
+  const progress = useRef(new Animated.Value(0)).current;
+  const drag = useRef(new Animated.Value(0)).current;
+  const [mounted, setMounted] = useState(open);
+  const [height, setHeight] = useState(0);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      drag.setValue(0);
+      Animated.timing(progress, {toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true}).start();
+    } else {
+      Animated.timing(progress, {toValue: 0, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: true}).start(({finished}) => {
+        if (finished) setMounted(false);
+      });
+    }
+  }, [open, progress, drag]);
+
+  const pan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => g.dy > 4 && Math.abs(g.dy) > Math.abs(g.dx),
+      onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
+      onPanResponderRelease: (_, g) => {
+        if (g.dy > 80 || g.vy > 0.8) closeRef.current();
+        else Animated.spring(drag, {toValue: 0, useNativeDriver: true, bounciness: 0}).start();
+      },
+      onPanResponderTerminate: () => Animated.spring(drag, {toValue: 0, useNativeDriver: true, bounciness: 0}).start(),
+    }),
+  ).current;
+
+  if (!mounted) return null;
+  // Until the sheet is measured it starts a screen's height down, safely out of sight.
+  const travel = height || screen;
+  const sheetMotion = mac
+    ? {opacity: progress}
+    : {transform: [{translateY: Animated.add(progress.interpolate({inputRange: [0, 1], outputRange: [travel, 0]}), drag)}]};
   return (
-    <Layer visible={open} onRequestClose={onClose}>
-      <View style={{flex: 1, justifyContent: mac ? 'center' : 'flex-end', alignItems: mac ? 'center' : 'stretch', backgroundColor: 'rgba(0,0,0,0.35)'}}>
+    <Layer visible onRequestClose={onClose} animation="none">
+      <View style={{flex: 1, justifyContent: mac ? 'center' : 'flex-end', alignItems: mac ? 'center' : 'stretch'}}>
+        <Animated.View pointerEvents="none" style={{position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.4)', opacity: progress}} />
         <Pressable accessibilityLabel="Close" style={{position: 'absolute', left: 0, right: 0, top: 0, bottom: 0}} onPress={onClose} />
-        <View
+        <Animated.View
+          onLayout={e => setHeight(e.nativeEvent.layout.height)}
           style={[
             {backgroundColor: t.surface, maxHeight: '86%'},
             mac
               ? {width: 460, maxWidth: '92%', borderRadius: 14, borderWidth: 1, borderColor: t.line, paddingVertical: 10}
               : {borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingBottom: insets.bottom + 12},
+            sheetMotion,
           ]}>
-          {!mac && (
-            <View style={{alignItems: 'center', paddingTop: 8}}>
-              <View style={{width: 36, height: 4, borderRadius: 2, backgroundColor: t.line}} />
-            </View>
-          )}
-          {!!title && (
-            <Text numberOfLines={2} style={{color: t.text, fontSize: 18, fontWeight: '600', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4}}>
-              {title}
-            </Text>
-          )}
+          <View {...(mac ? {} : pan.panHandlers)}>
+            {!mac && (
+              <View style={{alignItems: 'center', paddingTop: 8, paddingBottom: 4}}>
+                <View style={{width: 36, height: 4, borderRadius: 2, backgroundColor: t.line}} />
+              </View>
+            )}
+            {!!title && (
+              <Text numberOfLines={2} style={{color: t.text, fontSize: 18, fontWeight: '600', paddingHorizontal: 16, paddingTop: 6, paddingBottom: 4}}>
+                {title}
+              </Text>
+            )}
+          </View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingBottom: 8}}>
             {children}
           </ScrollView>
-        </View>
+        </Animated.View>
       </View>
     </Layer>
   );

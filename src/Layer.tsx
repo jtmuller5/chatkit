@@ -54,10 +54,13 @@ export function LayerHost() {
 export function Layer({
   visible,
   onRequestClose,
+  animation = 'fade',
   children,
 }: {
   visible: boolean;
   onRequestClose: () => void;
+  /** `none` when the children animate themselves, as a sheet does. */
+  animation?: 'fade' | 'none';
   children: React.ReactNode;
 }) {
   if (!visible) return null;
@@ -65,7 +68,7 @@ export function Layer({
   return (
     // Under the status bar, so the dim covers the whole page; NOT under the navigation
     // bar, where a sheet's last row would sit behind the buttons.
-    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={onRequestClose}>
+    <Modal visible transparent animationType={animation} statusBarTranslucent onRequestClose={onRequestClose}>
       {children}
     </Modal>
   );

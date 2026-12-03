@@ -77,6 +77,7 @@ test('while a turn runs Send is Stop, until something is typed', () => {
 });
 
 test('the chip names the model and its sheet changes it', () => {
+  jest.useFakeTimers();
   const onModel = jest.fn();
   const {tree} = mount({models: MODELS, model: 'claude:opus', onModel, modelNote: 'thinking low'});
   expect(texts(tree)).toContain('Opus · thinking low');
@@ -85,7 +86,9 @@ test('the chip names the model and its sheet changes it', () => {
   expect(tree.root.findAll(n => n.props.accessibilityLabel === 'Qwen 3.8' && n.props.disabled === true).length).toBeGreaterThan(0);
   act(() => byLabel(tree, 'GLM · the smart role').props.onPress());
   expect(onModel).toHaveBeenCalledWith('role:smart');
+  act(() => jest.runAllTimers()); // the sheet slides away, then goes
   expect(texts(tree)).not.toContain('ROLES'); // the sheet closed
+  jest.useRealTimers();
   expect(modelName(MODELS, 'nope')).toBe('nope');
 });
 
