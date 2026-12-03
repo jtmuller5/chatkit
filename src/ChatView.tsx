@@ -5,10 +5,10 @@ import {ArrowDown} from 'lucide-react-native';
 import {Composer} from './Composer';
 import {Anchor, MessageBubble} from './MessageBubble';
 import {builtInActions, MessageMenu} from './MessageMenu';
-import {ModelPicker, modelName} from './ModelPicker';
+import {effortName, ModelPicker, modelName} from './ModelPicker';
 import {Sheet} from './Sheet';
 import {useKit} from './theme';
-import type {Attachment, ChatItem, ChatMessage, ChatModel, Completion, MessageAction} from './types';
+import type {Attachment, ChatEffort, ChatItem, ChatMessage, ChatModel, Completion, MessageAction} from './types';
 
 export type ChatViewProps = {
   /** The conversation, oldest first. `messageItems(messages)` makes it from plain messages. */
@@ -29,6 +29,15 @@ export type ChatViewProps = {
   onPickModel?: () => void;
   /** Words after the model's name on the chip: "thinking low". */
   modelNote?: string;
+  /**
+   * How hard the model thinks: the levels to choose from, the one in force, and what to
+   * do when another is picked. They show as a row of chips in the model sheet, and the
+   * level's short name follows the model on the chip ("Opus · High"). With no [onEffort]
+   * there is no row.
+   */
+  efforts?: ChatEffort[];
+  effort?: string;
+  onEffort?: (id: string) => void;
   /** The settings icon beside the chip. */
   onSettings?: () => void;
   /** More for the long-press menu, after Copy, Select text and Share: fork, rewind… */
@@ -89,6 +98,9 @@ export function ChatView({
   onModel,
   onPickModel,
   modelNote,
+  efforts,
+  effort,
+  onEffort,
   onSettings,
   messageActions,
   placeholder,
@@ -195,7 +207,8 @@ export function ChatView({
     return {quick: [...base.quick, ...(more.quick ?? [])], actions: [...base.actions, ...(more.actions ?? [])]};
   }, [held, services, messageActions]);
 
-  const chip = (onModel || onPickModel) && models?.length ? modelName(models, model) + (modelNote ? ` · ${modelNote}` : '') : undefined;
+  const note = modelNote || (onEffort ? effortName(efforts, effort) : '');
+  const chip = (onModel || onPickModel) && models?.length ? modelName(models, model) + (note ? ` · ${note}` : '') : undefined;
   const line = failed || notice;
 
   return (
@@ -294,7 +307,7 @@ export function ChatView({
         />
       </View>
       {!!onModel && !onPickModel && !!models?.length && (
-        <ModelPicker open={picking} onClose={() => setPicking(false)} models={models} selected={model} onSelect={onModel} />
+        <ModelPicker open={picking} onClose={() => setPicking(false)} models={models} selected={model} onSelect={onModel} efforts={efforts} effort={effort} onEffort={onEffort} />
       )}
       <MessageMenu message={held?.message ?? null} anchor={held?.anchor ?? null} quick={menu.quick} actions={menu.actions} onClose={() => setHeld(null)} />
       <Sheet open={!!selecting} onClose={() => setSelecting(null)} title="Select text">

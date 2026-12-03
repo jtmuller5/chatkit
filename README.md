@@ -42,6 +42,17 @@ included). Anything that needs one is lent by the app, and a button whose servic
 missing is not shown: `copy`, `share`, `haptic`, `pickImages`, `pickFiles`, `takePhoto`,
 `openImage`.
 
+`receiveContent(input, add)` is for what is put INTO the text box: a screenshot tapped on
+the keyboard's strip, a GIF, a pasted picture. React Native's TextInput refuses those, so
+the app listens on the native view (Android: `ViewCompat.setOnReceiveContentListener` on
+the input) and calls `add` with what arrived; it returns how to stop.
+
+### Thinking: `efforts`, `effort`, `onEffort`
+
+Give the levels (`[{id: '', label: 'Default', short: ''}, {id: 'high', label: 'High'}]`)
+and the model sheet gets a Thinking row of chips above the models; the level's short name
+follows the model on the chip ("Opus · High"). Picking a level leaves the sheet open.
+
 ### The long-press menu
 
 Holding a message dims the page, lifts the message where it sat, and shows quick icons

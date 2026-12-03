@@ -303,3 +303,46 @@ test('the composer is marked as working while a turn runs', () => {
   expect(has(mount({busy: true, onStop: jest.fn()}).tree, 'Model working')).toBe(true);
   expect(has(mount().tree, 'Model working')).toBe(false);
 });
+
+test('thinking levels: a row in the model sheet, the level on the chip, the sheet stays open', () => {
+  const onEffort = jest.fn();
+  const efforts = [{id: '', label: 'Default', short: ''}, {id: 'low', label: 'Low'}, {id: 'high', label: 'High'}];
+  const {tree} = mount({models: MODELS, model: 'claude:opus', onModel: jest.fn(), efforts, effort: 'high', onEffort});
+  expect(has(tree, 'Model: Opus · High')).toBe(true);
+  act(() => byLabel(tree, 'Model: Opus · High').props.onPress());
+  expect(texts(tree)).toContain('THINKING');
+  expect(byLabel(tree, 'Thinking: High').props.accessibilityState).toEqual({selected: true});
+  act(() => byLabel(tree, 'Thinking: Low').props.onPress());
+  expect(onEffort).toHaveBeenCalledWith('low');
+  expect(has(tree, 'Thinking: Default')).toBe(true); // still open
+  // The default level needs no saying on the chip; no levels, no row.
+  const plain = mount({models: MODELS, model: 'claude:opus', onModel: jest.fn(), efforts, effort: '', onEffort}).tree;
+  expect(has(plain, 'Model: Opus')).toBe(true);
+  const none = mount({models: MODELS, model: 'claude:opus', onModel: jest.fn()}).tree;
+  act(() => byLabel(none, 'Model: Opus').props.onPress());
+  expect(texts(none)).not.toContain('THINKING');
+});
+
+test('what is put into the text box is staged, through the app\'s listener', async () => {
+  let add!: (a: Attachment[]) => void;
+  const stop = jest.fn();
+  const receiveContent = jest.fn((_input: unknown, cb: (a: Attachment[]) => void) => {
+    add = cb;
+    return stop;
+  });
+  const {tree, onSend} = mount({}, {receiveContent});
+  expect(receiveContent).toHaveBeenCalledTimes(1);
+  act(() => add([{kind: 'image', uri: 'file:///cache/shot.png', name: 'shot.png'}]));
+  act(() => add([{kind: 'file', uri: 'file:///cache/a.pdf', name: 'a.pdf'}]));
+  expect(has(tree, 'Remove shot.png')).toBe(true);
+  expect(has(tree, 'Remove a.pdf')).toBe(true);
+  await act(async () => byLabel(tree, 'Send').props.onPress());
+  expect(onSend.mock.calls[0][0].attachments.map((a: Attachment) => a.name)).toEqual(['shot.png', 'a.pdf']);
+  act(() => tree.unmount());
+  mounted.splice(mounted.indexOf(tree), 1);
+  expect(stop).toHaveBeenCalled();
+  // With attaching off, nothing listens.
+  const off = jest.fn(() => () => {});
+  mount({canAttach: false}, {receiveContent: off});
+  expect(off).not.toHaveBeenCalled();
+});

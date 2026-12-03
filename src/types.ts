@@ -70,6 +70,14 @@ export type ChatModel = {
   unavailable?: string;
 };
 
+/** How hard the model thinks before it answers: a level to choose beside the model. */
+export type ChatEffort = {
+  id: string;
+  label: string;
+  /** On the composer's chip, after the model: "High". Defaults to the label. */
+  short?: string;
+};
+
 /** One thing the long-press menu can do. */
 export type MessageAction = {icon: LucideIcon; label: string; onPress: () => void; danger?: boolean};
 
@@ -85,6 +93,13 @@ export type ChatServices = {
   takePhoto?: () => Promise<Attachment[]>;
   /** Open a message's picture full screen. */
   openImage?: (image: ChatImage) => void;
+  /**
+   * Pictures and files put INTO the text box: a screenshot tapped on the keyboard's
+   * strip, a GIF from the keyboard, a pasted image. A plain TextInput refuses those, so
+   * the app listens natively. Called with the composer's input (its ref's current value)
+   * once it is shown; `add` stages what arrived; the return value stops listening.
+   */
+  receiveContent?: (input: unknown, add: (attachments: Attachment[]) => void) => () => void;
 };
 
 /**

@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Image, Platform, Pressable, ScrollView, Text, TextInput, View} from 'react-native';
 import {ArrowUp, Camera, FileText, Images, Paperclip, Plus, SlidersHorizontal, X} from 'lucide-react-native';
 
@@ -10,7 +10,8 @@ import type {Attachment} from './types';
 /**
  * THE COMPOSER, as the Gus chat had it: one rounded tile holding what is staged (files as
  * chips, pictures as thumbnails), the text, and a row of the + (attach), the model chip,
- * the settings icon, and Send.
+ * the settings icon, and Send. A picture put into the text box itself (a screenshot from
+ * the keyboard, a paste) is staged too, when the app lends `receiveContent`.
  *
  * SEND BECOMES STOP while a turn runs and there is nothing to send; typing or staging
  * something switches it back, and that message is queued behind the running turn (the
@@ -56,6 +57,19 @@ export function Composer({
     services.takePhoto && {icon: Camera, label: 'Take a photo', run: services.takePhoto},
   ].filter(Boolean) as {icon: typeof Images; label: string; run: () => Promise<Attachment[]>}[];
   const attach = canAttach && ways.length > 0;
+
+  // What is dropped into the box itself (a screenshot from the keyboard, a pasted
+  // picture) is staged like anything picked. The app does the listening.
+  const input = useRef<TextInput>(null);
+  const latest = useRef({attachments, onAttachments});
+  latest.current = {attachments, onAttachments};
+  const receive = canAttach ? services.receiveContent : undefined;
+  useEffect(() => {
+    if (!receive || !input.current) return;
+    return receive(input.current, got => {
+      if (got.length) latest.current.onAttachments([...latest.current.attachments, ...got]);
+    });
+  }, [receive]);
 
   const add = async (run: () => Promise<Attachment[]>) => {
     setMenu(false);
@@ -107,6 +121,7 @@ export function Composer({
         </ScrollView>
       )}
       <TextInput
+        ref={input}
         accessibilityLabel="Message"
         value={value}
         onChangeText={onChangeText}
