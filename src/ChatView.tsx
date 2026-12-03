@@ -136,6 +136,9 @@ export function ChatView({
     const attachments = staged;
     if (!text && !attachments.length) return;
     setDraft('');
+    // Said here too, not only by the effect: a send that closes the page (a /clear)
+    // can take this chat down before it is drawn empty.
+    if (chatKey) DRAFTS.set(chatKey, '');
     setStaged([]);
     return deliver(text, attachments);
   };
