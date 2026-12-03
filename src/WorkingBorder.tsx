@@ -1,10 +1,12 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {AccessibilityInfo, Animated, Easing, View} from 'react-native';
+import {AccessibilityInfo, View} from 'react-native';
 import Svg, {Rect} from 'react-native-svg';
 
 import {useKit} from './theme';
 
-const AnimatedRect = Animated.createAnimatedComponent(Rect);
+/** One trip round the outline, and how often the head is moved (about 30 a second). */
+const LAP_MS = 2400;
+const FRAME_MS = 33;
 const STROKE = 2.5;
 /** The trail is a quarter of the outline, drawn as overlaid dashes that end at the same
  * head: where more of them overlap it is brighter, so the tail fades. */
@@ -14,13 +16,18 @@ const TAILS = [0.25, 0.17, 0.1, 0.04];
  * A highlight that runs round the composer's outline while a turn runs (the Gus chat's
  * `working_border.dart`), without changing its layout: it is drawn over the tile, and
  * takes no touches. With "reduce motion" on, the outline is the accent colour and still.
- * [radius] is the tile's corner radius.
+ *
+ * The head is moved by redrawing plain rects on a timer. It was an `Animated` value on the
+ * SVG's `strokeDashoffset` until 2026-12-03, when Joe reported no border on his phone; the
+ * timer version was then seen moving on the Android emulator (new architecture,
+ * react-native-svg 15). Do not go back to the animated prop without seeing it on a device.
  */
 export function WorkingBorder({active, radius = 24, children}: {active: boolean; radius?: number; children: React.ReactNode}) {
   const {theme: t} = useKit();
   const [size, setSize] = useState<{w: number; h: number} | null>(null);
   const [still, setStill] = useState(false);
-  const turn = useRef(new Animated.Value(0)).current;
+  const [at, setAt] = useState(0); // 0..1 round the outline
+  const began = useRef(0);
 
   useEffect(() => {
     let on = true;
@@ -34,11 +41,11 @@ export function WorkingBorder({active, radius = 24, children}: {active: boolean;
 
   useEffect(() => {
     if (!active || still) return;
-    turn.setValue(0);
-    const loop = Animated.loop(Animated.timing(turn, {toValue: 1, duration: 2400, easing: Easing.linear, useNativeDriver: false}));
-    loop.start();
-    return () => loop.stop();
-  }, [active, still, turn]);
+    began.current = Date.now();
+    setAt(0);
+    const timer = setInterval(() => setAt(((Date.now() - began.current) % LAP_MS) / LAP_MS), FRAME_MS);
+    return () => clearInterval(timer);
+  }, [active, still]);
 
   const w = size ? size.w - STROKE : 0;
   const h = size ? size.h - STROKE : 0;
@@ -61,7 +68,7 @@ export function WorkingBorder({active, radius = 24, children}: {active: boolean;
               <Rect x={STROKE / 2} y={STROKE / 2} width={w} height={h} rx={r} ry={r} fill="none" stroke={t.accent} strokeWidth={STROKE} />
             ) : (
               TAILS.map(part => (
-                <AnimatedRect
+                <Rect
                   key={part}
                   x={STROKE / 2}
                   y={STROKE / 2}
@@ -76,7 +83,7 @@ export function WorkingBorder({active, radius = 24, children}: {active: boolean;
                   strokeLinecap="round"
                   strokeDasharray={[length * part, length * (1 - part)]}
                   // The dash starts a tail's length behind the head, wherever the head is.
-                  strokeDashoffset={turn.interpolate({inputRange: [0, 1], outputRange: [length * part, length * part - length]})}
+                  strokeDashoffset={length * part - length * at}
                 />
               ))
             )}

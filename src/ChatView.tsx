@@ -247,7 +247,7 @@ export function ChatView({
           }
         />
       )}
-      <View style={{paddingHorizontal: 10, paddingTop: 6, paddingBottom: Math.max(insets.bottom, 8)}}>
+      <View style={{paddingHorizontal: 10, paddingTop: 6, paddingBottom: insets.bottom + 8}}>
         {away && (
           <Pressable
             accessibilityRole="button"
