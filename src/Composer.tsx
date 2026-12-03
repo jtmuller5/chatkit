@@ -4,6 +4,7 @@ import {ArrowUp, Camera, FileText, Images, Paperclip, Plus, SlidersHorizontal, X
 
 import {Sheet, SheetRow} from './Sheet';
 import {useKit} from './theme';
+import {WorkingBorder} from './WorkingBorder';
 import type {Attachment} from './types';
 
 /**
@@ -14,6 +15,8 @@ import type {Attachment} from './types';
  * SEND BECOMES STOP while a turn runs and there is nothing to send; typing or staging
  * something switches it back, and that message is queued behind the running turn (the
  * hint says so). The app decides what Stop and a queued send do.
+ *
+ * While a turn runs a highlight goes round the tile's outline (`WorkingBorder`).
  */
 export function Composer({
   value,
@@ -74,7 +77,8 @@ export function Composer({
   const mac = Platform.OS === 'macos' ? {submitKeyEvents: [{key: 'Enter'}], onSubmitEditing: () => !empty && onSend()} : {};
 
   return (
-    <View style={{backgroundColor: t.surfaceHigh, borderRadius: 24, borderWidth: 1, borderColor: busy ? t.accent : t.line, paddingLeft: 12, paddingRight: 10, paddingVertical: 10}}>
+    <WorkingBorder active={busy} radius={24}>
+    <View style={{backgroundColor: t.surfaceHigh, borderRadius: 24, borderWidth: 1, borderColor: t.line, paddingLeft: 12, paddingRight: 10, paddingVertical: 10}}>
       {files.length > 0 && (
         <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8}}>
           {files.map((f, i) => (
@@ -158,5 +162,6 @@ export function Composer({
         ))}
       </Sheet>
     </View>
+    </WorkingBorder>
   );
 }

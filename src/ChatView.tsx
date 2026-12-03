@@ -1,4 +1,4 @@
-import React, {useMemo, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useReducer, useRef, useState} from 'react';
 import {ActivityIndicator, FlatList, Pressable, ScrollView, Text, View} from 'react-native';
 import {ArrowDown} from 'lucide-react-native';
 
@@ -49,7 +49,27 @@ export type ChatViewProps = {
    * completion's `insert` in the box.
    */
   completions?: (draft: string) => Completion[];
+  /** Told what is in the box whenever it changes: an app that fetches its completions
+   * (the files after an `@`) asks its server from here. */
+  onDraftChange?: (draft: string) => void;
+  /** Pictures and files already staged when the chat opens: those of a message being
+   * edited after a rewind. */
+  initialAttachments?: Attachment[];
+  /**
+   * Names this conversation (the chat's id). Given, the chat remembers two things while
+   * the app runs, so leaving the page and coming back loses neither: what was typed and
+   * not sent, and messages that FAILED to send. Those stay in the list marked "Not
+   * sent", with Retry and Delete, in place of being put back in the box.
+   */
+  chatKey?: string;
 };
+
+type Unsent = {id: string; text: string; attachments: Attachment[]; error: string};
+// Kept for the life of the app, not on disk: a restart drops them.
+const DRAFTS = new Map<string, string>();
+const UNSENT = new Map<string, Unsent[]>();
+let unsentNo = 0;
+const NONE: Unsent[] = [];
 
 export const messageItems = (messages: ChatMessage[]): ChatItem[] => messages.map(message => ({kind: 'message', message}));
 
@@ -78,10 +98,15 @@ export function ChatView({
   empty,
   notice,
   completions,
+  onDraftChange,
+  initialAttachments,
+  chatKey,
 }: ChatViewProps) {
   const {theme: t, services, insets} = useKit();
-  const [draft, setDraft] = useState(initialDraft);
-  const [staged, setStaged] = useState<Attachment[]>([]);
+  const [draft, setDraft] = useState(() => (chatKey && DRAFTS.get(chatKey)) || initialDraft);
+  const [staged, setStaged] = useState<Attachment[]>(initialAttachments ?? []);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  const unsent = (chatKey && UNSENT.get(chatKey)) || NONE;
   const [failed, setFailed] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [held, setHeld] = useState<{message: ChatMessage; anchor: Anchor} | null>(null);
@@ -93,37 +118,71 @@ export function ChatView({
   const list = useRef<FlatList<ChatItem>>(null);
 
   const data = useMemo(() => {
-    const all = sent ? [...items, {kind: 'message' as const, message: sent}] : items;
-    return [...all].reverse();
-  }, [items, sent]);
+    const all: ChatItem[] = sent ? [...items, {kind: 'message', message: sent}] : [...items];
+    for (const u of unsent) all.push({kind: 'message', message: bubble(u.id, u.text, u.attachments, {sendError: u.error})});
+    return all.reverse();
+  }, [items, sent, unsent]);
   const offered = useMemo(() => completions?.(draft) ?? [], [completions, draft]);
 
-  const send = async () => {
+  const draftSeen = useRef(onDraftChange);
+  draftSeen.current = onDraftChange;
+  useEffect(() => {
+    if (chatKey) DRAFTS.set(chatKey, draft);
+    draftSeen.current?.(draft);
+  }, [chatKey, draft]);
+
+  const send = () => {
     const text = draft.trim();
     const attachments = staged;
     if (!text && !attachments.length) return;
     setDraft('');
     setStaged([]);
+    return deliver(text, attachments);
+  };
+
+  const forget = (u: Unsent) => {
+    if (!chatKey) return;
+    UNSENT.set(chatKey, (UNSENT.get(chatKey) ?? []).filter(x => x !== u));
+    redraw();
+  };
+
+  const deliver = async (text: string, attachments: Attachment[]) => {
     setFailed(null);
-    setSent({
-      id: 'sending',
-      role: 'user',
-      text,
-      pending: true,
-      images: attachments.filter(a => a.kind === 'image').map(a => ({uri: a.uri})),
-      files: attachments.filter(a => a.kind === 'file').map(a => ({name: a.name})),
-    });
+    setSent(bubble('sending', text, attachments, {pending: true}));
     list.current?.scrollToOffset({offset: 0, animated: true});
     try {
       await onSend({text, attachments});
       setSent(null);
     } catch (e) {
       setSent(null);
-      // Nothing was sent: what was typed comes back, unless something newer was typed since.
+      const why = e instanceof Error ? e.message : String(e);
+      if (chatKey) {
+        // Nothing was sent. The message stays in the list, marked, with the reason
+        // under it and a way to send it again.
+        UNSENT.set(chatKey, [...(UNSENT.get(chatKey) ?? []), {id: `unsent-${++unsentNo}`, text, attachments, error: why}]);
+        redraw();
+        return;
+      }
+      // With nowhere to keep it, what was typed comes back, unless something newer was
+      // typed since.
       setDraft(d => d || text);
       setStaged(s => (s.length ? s : attachments));
-      setFailed(e instanceof Error ? e.message : String(e));
+      setFailed(why);
     }
+  };
+
+  /** Retry sends it again as it was: the same words, the same pictures. */
+  const unsentActions = (m: ChatMessage) => {
+    const u = m.sendError != null ? unsent.find(x => x.id === m.id) : undefined;
+    if (!u) return {};
+    return {
+      onRetry: () => {
+        forget(u);
+        list.current?.scrollToOffset({offset: 0, animated: true});
+        deliver(u.text, u.attachments);
+      },
+      onDiscard: () => forget(u),
+    };
   };
 
   const menu = useMemo(() => {
@@ -138,7 +197,7 @@ export function ChatView({
 
   return (
     <View style={{flex: 1, backgroundColor: t.bg}}>
-      {items.length === 0 && !busy && !sent && empty ? (
+      {items.length === 0 && !busy && !sent && !unsent.length && empty ? (
         <View style={{flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24}}>{empty}</View>
       ) : (
         <FlatList
@@ -156,8 +215,9 @@ export function ChatView({
             item.kind === 'message' ? (
               <MessageBubble
                 message={item.message}
+                {...unsentActions(item.message)}
                 onLongPress={
-                  item.message.pending
+                  item.message.pending || item.message.sendError != null
                     ? undefined
                     : (message, anchor) => {
                         services.haptic?.();
@@ -187,19 +247,23 @@ export function ChatView({
             <ScrollView keyboardShouldPersistTaps="handled">
               {offered.map(c => (
                 <Pressable
-                  key={c.insert}
+                  key={`${c.at ?? ''}:${c.insert}`}
                   accessibilityRole="button"
                   accessibilityLabel={c.label}
-                  onPress={() => setDraft(c.insert)}
-                  style={({pressed}) => ({paddingHorizontal: 14, paddingVertical: 9, backgroundColor: pressed ? t.surfaceHigh : 'transparent'})}>
-                  <Text numberOfLines={1} style={{color: t.text, fontSize: 15, fontWeight: '600'}}>
-                    {c.label}
-                  </Text>
-                  {!!c.detail && (
-                    <Text numberOfLines={2} style={{color: t.muted, fontSize: 13, marginTop: 1}}>
-                      {c.detail}
+                  // With a place given, only the word the draft ends with is completed.
+                  onPress={() => setDraft(d => (c.at == null ? c.insert : d.slice(0, c.at) + c.insert))}
+                  style={({pressed}) => ({flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 9, backgroundColor: pressed ? t.surfaceHigh : 'transparent'})}>
+                  {!!c.icon && <c.icon color={t.muted} size={18} strokeWidth={2} style={{marginRight: 10}} />}
+                  <View style={{flex: 1}}>
+                    <Text numberOfLines={1} style={{color: t.text, fontSize: 15, fontWeight: '600'}}>
+                      {c.label}
                     </Text>
-                  )}
+                    {!!c.detail && (
+                      <Text numberOfLines={2} style={{color: t.muted, fontSize: 13, marginTop: 1}}>
+                        {c.detail}
+                      </Text>
+                    )}
+                  </View>
                 </Pressable>
               ))}
             </ScrollView>
@@ -238,6 +302,16 @@ export function ChatView({
     </View>
   );
 }
+
+/** A message as it looks before the server has it: what was typed, with what was staged. */
+const bubble = (id: string, text: string, attachments: Attachment[], more: Partial<ChatMessage>): ChatMessage => ({
+  id,
+  role: 'user',
+  text,
+  images: attachments.filter(a => a.kind === 'image').map(a => ({uri: a.uri})),
+  files: attachments.filter(a => a.kind === 'file').map(a => ({name: a.name})),
+  ...more,
+});
 
 /** The line under the newest message while a turn runs. */
 function Working({label}: {label?: string | React.ReactNode}) {

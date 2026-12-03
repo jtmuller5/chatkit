@@ -31,6 +31,8 @@ It began as the chat in the Flutter Gus app (`gus/app/lib/chat_view.dart`,
 | `ChatProvider` | the theme (`ChatTheme`), the services, the safe area; draws the overlays on the Mac |
 | `ChatView` | the whole screen under the app's header |
 | `Composer`, `MessageBubble`, `MessageMenu`, `ModelPicker`, `Sheet`, `Markdown` | its parts, for a screen that needs only some |
+| `StepGroupTile`, `StepActivity`, `StepPanel`, `StepSheet`, `StepTile` | a turn's trail of tool calls and thoughts (below) |
+| `WorkingBorder` | the highlight that runs round the composer while a turn runs; the composer already wears it |
 | `gateway(baseUrl, app)`, `useGatewayChat` | the LLM gateway (`~/projects/gateway`): the model list, and a reply streamed from any model, for an app with no server of its own in between |
 
 ### What the app lends (`ChatServices`)
@@ -45,6 +47,36 @@ missing is not shown: `copy`, `share`, `haptic`, `pickImages`, `pickFiles`, `tak
 Holding a message dims the page, lifts the message where it sat, and shows quick icons
 above it and the actions under it (Samsung Messages' menu). Copy, Select text and Share
 are built in; `messageActions` adds the app's own (fork, rewind, save as a note).
+
+### While typing: `completions`, `onDraftChange`
+
+`completions(draft)` returns what to offer. A completion with no `at` replaces the whole
+draft (a slash command); with `at` it replaces the draft from there to its end, so a file
+completes the `@` word the draft ends with. An app that asks its server for them listens
+to `onDraftChange` and hands a new `completions` when the answer arrives.
+
+### What is remembered: `chatKey`
+
+Give the chat's id as `chatKey` and, while the app runs, the chat keeps what was typed
+and not sent, and keeps a message that FAILED to send in the list, marked "Not sent"
+with Retry and Delete (`ChatMessage.sendError`). Without a key a failed send goes back in
+the box, as before. `initialDraft` and `initialAttachments` open a chat with a message
+ready to edit (after a rewind).
+
+### The steps of a turn
+
+```tsx
+// Between two messages: one row for the whole turn, and every step on a tap.
+{kind: 'custom', key: `g-${steps[0].id}`, render: () => (
+  <StepGroupTile steps={steps} running={false} endedAt={reply.at} onPress={() => setOpen(steps)} />
+)}
+// Under the newest message while the turn runs.
+working={<><StepGroupTile steps={live} running onPress={...} /><StepActivity step={live.at(-1)} showThinking={show} /></>}
+<StepSheet steps={open} openSteps={openIds} onClose={() => setOpen(null)} />
+// On a wide screen, beside the chat instead: <StepPanel steps={group} onClose={...} scroll />
+```
+
+The app maps its server's rows to `ChatStep` and owns the fetching; nothing here does.
 
 ## Put a new version into an app
 

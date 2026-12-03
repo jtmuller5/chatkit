@@ -3,7 +3,7 @@ import {Text} from 'react-native';
 import {GitFork} from 'lucide-react-native';
 import {act, create, ReactTestRenderer} from 'react-test-renderer';
 
-import {Attachment, ChatMessage, ChatModel, ChatProvider, ChatServices, ChatView, messageItems, modelName, parseStream} from '../src';
+import {Attachment, ChatMessage, ChatModel, ChatProvider, ChatServices, ChatStep, ChatView, elapsedLabel, messageItems, modelName, parseStream, StepActivity, StepGroupTile, StepPanel, stepsMadeOf} from '../src';
 
 const MODELS: ChatModel[] = [
   {id: 'role:smart', label: 'GLM · the smart role', short: 'GLM', group: 'Roles'},
@@ -15,6 +15,13 @@ const MESSAGES: ChatMessage[] = [
   {id: '2', role: 'assistant', text: 'The value **95%** of samples fall under.', caption: 'Opus'},
 ];
 
+// The working border animates for as long as a turn runs: every tree is taken down, so
+// no test leaves a timer behind.
+const mounted: ReactTestRenderer[] = [];
+afterEach(() => {
+  for (const tree of mounted.splice(0)) act(() => tree.unmount());
+});
+
 function mount(props: Partial<React.ComponentProps<typeof ChatView>> = {}, services: ChatServices = {}) {
   let tree!: ReactTestRenderer;
   const onSend = jest.fn();
@@ -25,6 +32,7 @@ function mount(props: Partial<React.ComponentProps<typeof ChatView>> = {}, servi
       </ChatProvider>,
     );
   });
+  mounted.push(tree);
   // A held message says where it is on screen. Jest's View measures nothing, so answer for it.
   for (const n of tree.root.findAll(x => !!x.instance && typeof (x.instance as any).measureInWindow === 'function')) {
     (n.instance as any).measureInWindow = (cb: (...at: number[]) => void) => cb(10, 300, 200, 60);
@@ -189,4 +197,109 @@ test('the gateway stream is read a piece at a time', () => {
   expect(b.events).toEqual([{type: 'delta', text: 'pong'}, {type: 'step', value: 'ran'}, {type: 'final', text: 'pong'}]);
   expect(parseStream(chunk({error: {message: 'You have hit your limit.'}})).events).toEqual([{type: 'error', message: 'You have hit your limit.'}]);
   expect(parseStream('garbage\ndata: not json\n').events).toEqual([]);
+});
+
+test('a completion with a place completes the word the draft ends with', () => {
+  const completions = (draft: string) => {
+    const m = /(^|\s)@([^\s@]*)$/.exec(draft);
+    return m ? [{label: 'main.dart', detail: 'app/lib', insert: '@app/lib/main.dart ', at: draft.length - m[2].length - 1}] : [];
+  };
+  const seen: string[] = [];
+  const {tree} = mount({completions, onDraftChange: d => seen.push(d)});
+  type(tree, 'look at @ma');
+  act(() => byLabel(tree, 'main.dart').props.onPress());
+  expect(tree.root.findByProps({accessibilityLabel: 'Message'}).props.value).toBe('look at @app/lib/main.dart ');
+  expect(seen).toEqual(expect.arrayContaining(['look at @ma', 'look at @app/lib/main.dart ']));
+});
+
+test('with a chat key, a send that fails stays in the list with Retry and Delete', async () => {
+  const onSend = jest.fn().mockRejectedValueOnce(new Error('Could not reach the server')).mockResolvedValue(undefined);
+  const {tree} = mount({onSend, chatKey: 'k1'});
+  type(tree, 'deploy it');
+  await act(async () => byLabel(tree, 'Send').props.onPress());
+  expect(tree.root.findByProps({accessibilityLabel: 'Message'}).props.value).toBe(''); // not put back
+  expect(texts(tree)).toEqual(expect.arrayContaining(['deploy it', 'Not sent', 'Could not reach the server']));
+  // Leaving the chat and coming back does not lose it.
+  const again = mount({onSend, chatKey: 'k1'}).tree;
+  expect(texts(again)).toContain('Not sent');
+  await act(async () => byLabel(again, 'Retry').props.onPress());
+  expect(onSend).toHaveBeenLastCalledWith({text: 'deploy it', attachments: []});
+  expect(texts(again)).not.toContain('Not sent');
+
+  onSend.mockRejectedValueOnce(new Error('Still down'));
+  type(again, 'second');
+  await act(async () => byLabel(again, 'Send').props.onPress());
+  act(() => byLabel(again, 'Delete the unsent message').props.onPress());
+  expect(texts(again)).not.toContain('second');
+});
+
+test('a chat key keeps what was typed, and staged pictures can be handed in', () => {
+  const first = mount({chatKey: 'k2'}).tree;
+  type(first, 'half a thought');
+  const back = mount({chatKey: 'k2', initialAttachments: [{kind: 'image', uri: 'http://x/a.png', name: 'a.png'}]}).tree;
+  expect(back.root.findByProps({accessibilityLabel: 'Message'}).props.value).toBe('half a thought');
+  expect(has(back, 'Remove a.png')).toBe(true);
+});
+
+const STEPS: ChatStep[] = [
+  {id: 1, kind: 'thinking', name: '', title: '', body: 'Check the config first.\nThen the logs.', output: '', done: true, error: false, at: 100},
+  {id: 2, kind: 'tool', name: 'Bash', title: 'ls -la /a/very/long/path/that/goes/on/and/on/for/a/while', body: 'ls -la', output: 'total 0', done: true, error: false, at: 101},
+  {id: 3, kind: 'tool', name: 'Bash', title: 'cat notes', body: 'cat notes', output: '', done: true, error: false, at: 102},
+  {id: 4, kind: 'tool', name: 'Read', title: 'shot.png', body: '', output: '', done: false, error: false, at: 103},
+];
+
+test('a turn is one row: how much, what of, how long; its newest step in a box', () => {
+  expect(stepsMadeOf(STEPS)).toBe('Bash ×2 · Read ×1');
+  expect(elapsedLabel(42)).toBe('42s');
+  expect(elapsedLabel(185)).toBe('3m 5s');
+  expect(elapsedLabel(3723)).toBe('1h 2m 3s');
+  const onPress = jest.fn();
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(
+      <ChatProvider>
+        <StepGroupTile steps={STEPS.slice(0, 3)} running={false} endedAt={160} onPress={onPress} />
+        <StepActivity step={STEPS[0]} />
+        <StepActivity step={STEPS[1]} showThinking />
+      </ChatProvider>,
+    );
+  });
+  mounted.push(tree);
+  const said = texts(tree).join('|');
+  expect(said).toContain('3 steps');
+  expect(said).toContain('1m 0s');
+  expect(said).toContain('Thinking…'); // the thought's words stay hidden unless asked for
+  expect(said).not.toContain('Check the config first.');
+  expect(said).toContain('ls -la /a/very/long/path');
+  act(() => byLabel(tree, 'Steps: 3 steps, Bash ×2').props.onPress());
+  expect(onPress).toHaveBeenCalled();
+});
+
+test('the panel lists every step, and a step stays open in the caller\'s set', () => {
+  const open = new Set<number>();
+  const onClose = jest.fn();
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(
+      <ChatProvider>
+        <StepPanel steps={STEPS} openSteps={open} onClose={onClose} scroll />
+      </ChatProvider>,
+    );
+  });
+  mounted.push(tree);
+  expect(texts(tree)).toContain('4 steps');
+  expect(texts(tree)).toContain('Check the config first.'); // a thought, cut to its first line
+  expect(texts(tree)).not.toContain('total 0');
+  act(() => byLabel(tree, 'Bash ls -la /a/very/long/path/that/goes/on/and/on/for/a/while').props.onPress());
+  expect(texts(tree)).toContain('total 0');
+  expect(open.has(2)).toBe(true);
+  act(() => byLabel(tree, 'Bash cat notes').props.onPress());
+  expect(texts(tree)).toContain('No output.');
+  act(() => byLabel(tree, 'Close steps').props.onPress());
+  expect(onClose).toHaveBeenCalled();
+});
+
+test('the composer is marked as working while a turn runs', () => {
+  expect(has(mount({busy: true, onStop: jest.fn()}).tree, 'Model working')).toBe(true);
+  expect(has(mount().tree, 'Model working')).toBe(false);
 });

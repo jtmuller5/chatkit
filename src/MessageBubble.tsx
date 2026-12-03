@@ -1,6 +1,6 @@
 import React, {useRef} from 'react';
 import {Image, Pressable, Text, View} from 'react-native';
-import {FileText} from 'lucide-react-native';
+import {CircleAlert, FileText} from 'lucide-react-native';
 
 import {Markdown} from './Markdown';
 import {useKit} from './theme';
@@ -12,17 +12,26 @@ export type Anchor = {x: number; y: number; width: number; height: number};
  * One message. The person's own is a bubble on the right; a reply is Markdown across
  * the page, the way a document reads. Holding either one opens the message menu, which
  * needs to know where the message sits ([onLongPress] is given its place on screen).
+ *
+ * A message that never reached the server (`sendError`) stays where it was typed,
+ * outlined in the error colour and marked "Not sent", with the reason and two ways out:
+ * [onRetry] sends it again as it was, [onDiscard] drops it.
  */
 export function MessageBubble({
   message,
   onLongPress,
+  onRetry,
+  onDiscard,
 }: {
   message: ChatMessage;
   onLongPress?: (message: ChatMessage, anchor: Anchor) => void;
+  onRetry?: () => void;
+  onDiscard?: () => void;
 }) {
   const {theme: t, services} = useKit();
   const box = useRef<View>(null);
   const mine = message.role === 'user';
+  const unsent = message.sendError != null;
 
   const held = () => {
     if (!onLongPress) return;
@@ -69,11 +78,36 @@ export function MessageBubble({
             accessibilityHint={onLongPress ? 'Hold for actions' : undefined}
             onLongPress={held}
             delayLongPress={320}
-            style={{maxWidth: '86%', backgroundColor: t.bubbleMine, borderRadius: 18, borderBottomRightRadius: 6, paddingHorizontal: 14, paddingVertical: 9, opacity: message.pending ? 0.6 : 1}}>
+            style={{maxWidth: '86%', backgroundColor: t.bubbleMine, borderRadius: 18, borderBottomRightRadius: 6, paddingHorizontal: 14, paddingVertical: 9, opacity: message.pending ? 0.6 : 1, borderWidth: unsent ? 1.5 : 0, borderColor: t.error}}>
             <Text style={{color: t.text, fontSize: 16, lineHeight: 22}}>{message.text}</Text>
           </Pressable>
         )}
         {caption}
+        {unsent && (
+          <>
+            <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginTop: 2}}>
+              <CircleAlert color={t.error} size={14} strokeWidth={2.25} />
+              <Text numberOfLines={1} style={{color: t.error, fontSize: 12.5, fontWeight: '500', marginLeft: 4, flexShrink: 1}}>
+                Not sent
+              </Text>
+              {!!onRetry && (
+                <Pressable accessibilityRole="button" accessibilityLabel="Retry" hitSlop={6} onPress={onRetry} style={{paddingHorizontal: 10, paddingVertical: 6}}>
+                  <Text style={{color: t.accent, fontSize: 14, fontWeight: '600'}}>Retry</Text>
+                </Pressable>
+              )}
+              {!!onDiscard && (
+                <Pressable accessibilityRole="button" accessibilityLabel="Delete the unsent message" hitSlop={6} onPress={onDiscard} style={{paddingLeft: 6, paddingVertical: 6}}>
+                  <Text style={{color: t.muted, fontSize: 14, fontWeight: '600'}}>Delete</Text>
+                </Pressable>
+              )}
+            </View>
+            {!!message.sendError && (
+              <Text numberOfLines={2} style={{color: t.muted, fontSize: 12.5, textAlign: 'right', marginBottom: 6}}>
+                {message.sendError}
+              </Text>
+            )}
+          </>
+        )}
       </View>
     );
   }

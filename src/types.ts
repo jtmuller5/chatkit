@@ -25,6 +25,32 @@ export type ChatMessage = {
   failed?: boolean;
   /** Sent from here and not yet shown back by the server. */
   pending?: boolean;
+  /** It never reached the server, and this is why. Drawn outlined, marked "Not sent",
+   * with Retry and Delete under it. */
+  sendError?: string;
+};
+
+/**
+ * One step of a turn's trail: a tool call, or what the model said or thought on the way.
+ * The app maps its server's rows to this; the step group (`Steps.tsx`) draws them.
+ */
+export type ChatStep = {
+  id: number;
+  kind: 'text' | 'thinking' | 'tool';
+  /** The tool's name: Bash, Read, Edit. */
+  name: string;
+  /** What the call was about, in a line: the command, the file. */
+  title: string;
+  /** A tool's input, or the words said or thought. */
+  body: string;
+  /** What a tool answered. */
+  output: string;
+  done: boolean;
+  error: boolean;
+  /** When it began, in unix seconds: a group's elapsed time is counted from these. */
+  at?: number;
+  /** The picture behind an image read, drawn under the row without opening it. */
+  image?: ChatImage;
 };
 
 /** One row of the conversation: a message, or anything the app draws between them
@@ -61,6 +87,17 @@ export type ChatServices = {
   openImage?: (image: ChatImage) => void;
 };
 
-/** Something the composer offers while typing: a slash command, a file to mention.
- * Tapping it replaces what is typed with [insert]. */
-export type Completion = {label: string; detail?: string; insert: string};
+/**
+ * Something the composer offers while typing: a slash command, a file to mention.
+ * Tapping it puts [insert] in place of what is typed from [at] to the end, so a file
+ * completes the `@` word the draft ends with and leaves the sentence before it alone.
+ * With no [at] the whole draft is replaced (a slash command).
+ */
+export type Completion = {
+  label: string;
+  detail?: string;
+  insert: string;
+  /** Where in the draft the completed word starts. */
+  at?: number;
+  icon?: LucideIcon;
+};
