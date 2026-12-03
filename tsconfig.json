@@ -1,0 +1,5 @@
+{
+  "extends": "@react-native/typescript-config",
+  "compilerOptions": {"types": ["jest"], "strict": true},
+  "include": ["src", "__tests__"]
+}

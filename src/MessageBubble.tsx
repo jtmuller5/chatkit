@@ -1,0 +1,94 @@
+import React, {useRef} from 'react';
+import {Image, Pressable, Text, View} from 'react-native';
+import {FileText} from 'lucide-react-native';
+
+import {Markdown} from './Markdown';
+import {useKit} from './theme';
+import type {ChatMessage} from './types';
+
+export type Anchor = {x: number; y: number; width: number; height: number};
+
+/**
+ * One message. The person's own is a bubble on the right; a reply is Markdown across
+ * the page, the way a document reads. Holding either one opens the message menu, which
+ * needs to know where the message sits ([onLongPress] is given its place on screen).
+ */
+export function MessageBubble({
+  message,
+  onLongPress,
+}: {
+  message: ChatMessage;
+  onLongPress?: (message: ChatMessage, anchor: Anchor) => void;
+}) {
+  const {theme: t, services} = useKit();
+  const box = useRef<View>(null);
+  const mine = message.role === 'user';
+
+  const held = () => {
+    if (!onLongPress) return;
+    const node = box.current;
+    if (!node) return onLongPress(message, {x: 0, y: 200, width: 0, height: 60});
+    node.measureInWindow((x, y, width, height) => onLongPress(message, {x, y, width, height}));
+  };
+
+  const pictures = !!message.images?.length && (
+    <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: message.text ? 6 : 0, justifyContent: mine ? 'flex-end' : 'flex-start'}}>
+      {message.images!.map((img, i) => (
+        <Pressable key={`${img.uri}-${i}`} accessibilityLabel="Open the picture" onPress={() => services.openImage?.(img)} onLongPress={held}>
+          <Image source={{uri: img.uri, headers: img.headers}} style={{width: 132, height: 132, borderRadius: 12, backgroundColor: t.surfaceHigh}} />
+        </Pressable>
+      ))}
+    </View>
+  );
+  const files = !!message.files?.length && (
+    <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: message.text ? 6 : 0, justifyContent: mine ? 'flex-end' : 'flex-start'}}>
+      {message.files!.map((f, i) => (
+        <View key={`${f.name}-${i}`} style={{flexDirection: 'row', alignItems: 'center', maxWidth: 220, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: t.surfaceHigh}}>
+          <FileText color={t.muted} size={16} strokeWidth={2} />
+          <Text numberOfLines={1} style={{color: t.text, fontSize: 13, marginLeft: 6, flexShrink: 1}}>
+            {f.name}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+  const caption = !!message.caption && (
+    <Text numberOfLines={1} style={{color: t.faint, fontSize: 12, marginTop: 3, textAlign: mine ? 'right' : 'left'}}>
+      {message.caption}
+    </Text>
+  );
+
+  if (mine) {
+    return (
+      <View style={{alignItems: 'flex-end', paddingHorizontal: 12, paddingVertical: 4}}>
+        {pictures}
+        {files}
+        {!!message.text && (
+          <Pressable
+            ref={box}
+            accessibilityHint="Hold for actions"
+            onLongPress={held}
+            delayLongPress={320}
+            style={{maxWidth: '86%', backgroundColor: t.bubbleMine, borderRadius: 18, borderBottomRightRadius: 6, paddingHorizontal: 14, paddingVertical: 9, opacity: message.pending ? 0.6 : 1}}>
+            <Text style={{color: t.text, fontSize: 16, lineHeight: 22}}>{message.text}</Text>
+          </Pressable>
+        )}
+        {caption}
+      </View>
+    );
+  }
+  return (
+    <View style={{paddingHorizontal: 14, paddingVertical: 6}}>
+      {pictures}
+      {files}
+      <Pressable ref={box} accessibilityHint="Hold for actions" onLongPress={held} delayLongPress={320}>
+        {message.failed ? (
+          <Text style={{color: t.error, fontSize: 15, lineHeight: 21}}>{message.text}</Text>
+        ) : (
+          <Markdown text={message.text} />
+        )}
+      </Pressable>
+      {caption}
+    </View>
+  );
+}

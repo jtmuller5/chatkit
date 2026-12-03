@@ -1,0 +1,162 @@
+import React, {useState} from 'react';
+import {Image, Platform, Pressable, ScrollView, Text, TextInput, View} from 'react-native';
+import {ArrowUp, Camera, FileText, Images, Paperclip, Plus, SlidersHorizontal, X} from 'lucide-react-native';
+
+import {Sheet, SheetRow} from './Sheet';
+import {useKit} from './theme';
+import type {Attachment} from './types';
+
+/**
+ * THE COMPOSER, as the Gus chat had it: one rounded tile holding what is staged (files as
+ * chips, pictures as thumbnails), the text, and a row of the + (attach), the model chip,
+ * the settings icon, and Send.
+ *
+ * SEND BECOMES STOP while a turn runs and there is nothing to send; typing or staging
+ * something switches it back, and that message is queued behind the running turn (the
+ * hint says so). The app decides what Stop and a queued send do.
+ */
+export function Composer({
+  value,
+  onChangeText,
+  attachments,
+  onAttachments,
+  busy,
+  onSend,
+  onStop,
+  modelLabel,
+  onPickModel,
+  onSettings,
+  placeholder = 'Message',
+  autoFocus,
+  canAttach = true,
+}: {
+  value: string;
+  onChangeText: (text: string) => void;
+  attachments: Attachment[];
+  onAttachments: (next: Attachment[]) => void;
+  busy: boolean;
+  onSend: () => void;
+  onStop?: () => void;
+  /** The model chip's words; with no [onPickModel] there is no chip. */
+  modelLabel?: string;
+  onPickModel?: () => void;
+  onSettings?: () => void;
+  placeholder?: string;
+  autoFocus?: boolean;
+  canAttach?: boolean;
+}) {
+  const {theme: t, services} = useKit();
+  const [menu, setMenu] = useState(false);
+  const ways = [
+    services.pickImages && {icon: Images, label: 'Choose from gallery', run: services.pickImages},
+    services.pickFiles && {icon: Paperclip, label: 'Choose files', run: services.pickFiles},
+    services.takePhoto && {icon: Camera, label: 'Take a photo', run: services.takePhoto},
+  ].filter(Boolean) as {icon: typeof Images; label: string; run: () => Promise<Attachment[]>}[];
+  const attach = canAttach && ways.length > 0;
+
+  const add = async (run: () => Promise<Attachment[]>) => {
+    setMenu(false);
+    try {
+      const picked = await run();
+      if (picked.length) onAttachments([...attachments, ...picked]);
+    } catch {
+      // Cancelled, or the picker refused: nothing staged.
+    }
+  };
+  const remove = (a: Attachment) => onAttachments(attachments.filter(x => x !== a));
+
+  const images = attachments.filter(a => a.kind === 'image');
+  const files = attachments.filter(a => a.kind === 'file');
+  const empty = !value.trim() && attachments.length === 0;
+  const stop = busy && empty && !!onStop;
+  const hint = attachments.length ? 'Add a question (optional)' : busy ? 'Queue a message…' : placeholder;
+  // Enter sends where there is a keyboard with a Shift key; on a phone it is a newline.
+  const mac = Platform.OS === 'macos' ? {submitKeyEvents: [{key: 'Enter'}], onSubmitEditing: () => !empty && onSend()} : {};
+
+  return (
+    <View style={{backgroundColor: t.surfaceHigh, borderRadius: 24, borderWidth: 1, borderColor: busy ? t.accent : t.line, paddingLeft: 12, paddingRight: 10, paddingVertical: 10}}>
+      {files.length > 0 && (
+        <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8}}>
+          {files.map((f, i) => (
+            <View key={`${f.uri}-${i}`} style={{flexDirection: 'row', alignItems: 'center', maxWidth: 230, paddingLeft: 10, paddingRight: 4, paddingVertical: 4, borderRadius: 16, borderWidth: 1, borderColor: t.line, backgroundColor: t.surface}}>
+              <FileText color={t.muted} size={16} strokeWidth={2} />
+              <Text numberOfLines={1} style={{color: t.text, fontSize: 13, marginLeft: 6, flexShrink: 1}}>
+                {f.name}
+              </Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${f.name}`} hitSlop={8} onPress={() => remove(f)} style={{padding: 4, marginLeft: 2}}>
+                <X color={t.muted} size={15} strokeWidth={2.25} />
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      )}
+      {images.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{marginBottom: 8}} contentContainerStyle={{gap: 8, paddingTop: 4, paddingRight: 4}}>
+          {images.map((img, i) => (
+            <View key={`${img.uri}-${i}`}>
+              <Image source={{uri: img.uri}} style={{width: 64, height: 64, borderRadius: 10, backgroundColor: t.surface}} />
+              <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${img.name}`} hitSlop={8} onPress={() => remove(img)} style={{position: 'absolute', top: -4, right: -4, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: t.text}}>
+                <X color={t.bg} size={13} strokeWidth={3} />
+              </Pressable>
+            </View>
+          ))}
+        </ScrollView>
+      )}
+      <TextInput
+        accessibilityLabel="Message"
+        value={value}
+        onChangeText={onChangeText}
+        autoFocus={autoFocus}
+        multiline
+        placeholder={hint}
+        placeholderTextColor={t.faint}
+        style={{color: t.text, fontSize: 16, lineHeight: 22, maxHeight: 176, paddingHorizontal: 4, paddingVertical: 4, textAlignVertical: 'center'}}
+        {...(mac as object)}
+      />
+      <View style={{flexDirection: 'row', alignItems: 'center', marginTop: 6}}>
+        {attach && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Attach"
+            hitSlop={6}
+            onPress={() => (ways.length === 1 ? add(ways[0].run) : setMenu(true))}
+            style={({pressed}) => ({width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: t.line, alignItems: 'center', justifyContent: 'center', marginRight: 8, backgroundColor: pressed ? t.line : 'transparent'})}>
+            <Plus color={t.text} size={20} strokeWidth={2} />
+          </Pressable>
+        )}
+        <View style={{flex: 1, flexDirection: 'row', alignItems: 'center'}}>
+          {!!onPickModel && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Model: ${modelLabel ?? 'choose'}`}
+              onPress={onPickModel}
+              style={({pressed}) => ({flexShrink: 1, height: 34, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, borderColor: t.line, backgroundColor: pressed ? t.line : 'transparent'})}>
+              <Text numberOfLines={1} style={{color: t.text, fontSize: 14, fontWeight: '500'}}>
+                {modelLabel || 'Model'}
+              </Text>
+            </Pressable>
+          )}
+          {!!onSettings && (
+            <Pressable accessibilityRole="button" accessibilityLabel="Session settings" hitSlop={6} onPress={onSettings} style={{width: 38, height: 38, alignItems: 'center', justifyContent: 'center', marginLeft: 2}}>
+              <SlidersHorizontal color={t.muted} size={19} strokeWidth={2} />
+            </Pressable>
+          )}
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={stop ? 'Stop' : 'Send'}
+          accessibilityState={{disabled: !stop && empty}}
+          disabled={!stop && empty}
+          onPress={stop ? onStop : onSend}
+          style={{width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', marginLeft: 8, backgroundColor: stop ? t.text : t.accent, opacity: !stop && empty ? 0.4 : 1}}>
+          {stop ? <View style={{width: 13, height: 13, borderRadius: 2, backgroundColor: t.bg}} /> : <ArrowUp color={t.onAccent} size={21} strokeWidth={2.5} />}
+        </Pressable>
+      </View>
+      <Sheet open={menu} onClose={() => setMenu(false)}>
+        {ways.map(w => (
+          <SheetRow key={w.label} icon={w.icon} label={w.label} onPress={() => add(w.run)} />
+        ))}
+      </Sheet>
+    </View>
+  );
+}

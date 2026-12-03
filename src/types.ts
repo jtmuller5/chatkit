@@ -1,0 +1,62 @@
+import type {ReactNode} from 'react';
+import type {LucideIcon} from 'lucide-react-native';
+
+/** Something sent with a message: a picture or a file. */
+export type Attachment = {
+  kind: 'image' | 'file';
+  /** Where it is on the device (file://, content://) or the web. */
+  uri: string;
+  name: string;
+  mime?: string;
+  size?: number;
+};
+
+export type ChatImage = {uri: string; headers?: Record<string, string>};
+
+export type ChatMessage = {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  images?: ChatImage[];
+  files?: {name: string}[];
+  /** A small line under the message: the model that answered, a time. */
+  caption?: string;
+  /** The turn failed; the text says why. */
+  failed?: boolean;
+  /** Sent from here and not yet shown back by the server. */
+  pending?: boolean;
+};
+
+/** One row of the conversation: a message, or anything the app draws between them
+ * (a run's steps, a session break). */
+export type ChatItem =
+  | {kind: 'message'; message: ChatMessage}
+  | {kind: 'custom'; key: string; render: () => ReactNode};
+
+/** A model to choose from, as the LLM gateway's `GET /models` lists them. */
+export type ChatModel = {
+  id: string;
+  label: string;
+  short?: string;
+  /** The heading it is listed under: "Claude plan", "Local servers". */
+  group?: string;
+  /** Why it cannot be picked now; shown under the label and the row is disabled. */
+  unavailable?: string;
+};
+
+/** One thing the long-press menu can do. */
+export type MessageAction = {icon: LucideIcon; label: string; onPress: () => void; danger?: boolean};
+
+/** What the app lends the chat: things that need a native module, so the package needs
+ * none. Leave one out and its button is not shown. */
+export type ChatServices = {
+  copy?: (text: string) => void;
+  share?: (text: string) => void;
+  /** A light tap, when the long-press menu opens. */
+  haptic?: () => void;
+  pickImages?: () => Promise<Attachment[]>;
+  pickFiles?: () => Promise<Attachment[]>;
+  takePhoto?: () => Promise<Attachment[]>;
+  /** Open a message's picture full screen. */
+  openImage?: (image: ChatImage) => void;
+};
