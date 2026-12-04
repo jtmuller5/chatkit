@@ -15,6 +15,6 @@ export {WorkingBorder} from './WorkingBorder';
 export {Layer, LayerHost} from './Layer';
 export {darkTheme, lightTheme, useChatTheme} from './theme';
 export type {ChatTheme, Insets} from './theme';
-export {gateway, parseStream, useGatewayChat} from './gateway';
-export type {GatewayEvent, GatewayMessage} from './gateway';
+export {gateway, messageContent, parseStream, readAttachment, useGatewayChat} from './gateway';
+export type {AttachmentReader, GatewayEvent, GatewayMessage, GatewayPart} from './gateway';
 export type {Attachment, ChatEffort, ChatImage, ChatItem, ChatMessage, ChatModel, ChatServices, ChatStep, Completion, MessageAction} from './types';

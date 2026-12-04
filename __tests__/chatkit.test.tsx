@@ -3,7 +3,7 @@ import {Text} from 'react-native';
 import {GitFork} from 'lucide-react-native';
 import {act, create, ReactTestRenderer} from 'react-test-renderer';
 
-import {Attachment, ChatMessage, ChatModel, ChatProvider, ChatServices, ChatStep, ChatView, elapsedLabel, messageItems, modelMaker, modelName, parseStream, StepActivity, StepGroupTile, StepPanel, stepsMadeOf} from '../src';
+import {Attachment, ChatMessage, ChatModel, ChatProvider, ChatServices, ChatStep, ChatView, elapsedLabel, messageContent, messageItems, modelMaker, modelName, parseStream, StepActivity, StepGroupTile, StepPanel, stepsMadeOf} from '../src';
 
 const MODELS: ChatModel[] = [
   {id: 'role:smart', label: 'GLM · the smart role', short: 'GLM', group: 'Roles'},
@@ -372,4 +372,21 @@ test('the maker of each gateway model is read from its words, and its mark is on
   expect(has(tree, 'anthropic')).toBe(true);
   act(() => byLabel(tree, 'Model: Opus').props.onPress());
   expect(has(tree, 'zai')).toBe(true); // the GLM row in the sheet
+});
+
+
+test('pictures and files go to the gateway as parts of the message', async () => {
+  const read = async (a: Attachment) => `data:${a.mime ?? 'application/octet-stream'};base64,AAAA`;
+  expect(await messageContent('just words', [], read)).toBe('just words');
+  const parts = await messageContent('What is this?', [
+    {kind: 'image', uri: 'file:///shot.png', name: 'shot.png', mime: 'image/png'},
+    {kind: 'file', uri: 'content://doc/1', name: 'notes.md', mime: 'text/markdown'},
+  ], read);
+  expect(parts).toEqual([
+    {type: 'text', text: 'What is this?'},
+    {type: 'image_url', image_url: {url: 'data:image/png;base64,AAAA'}},
+    {type: 'file', file: {filename: 'notes.md', file_data: 'data:text/markdown;base64,AAAA'}},
+  ]);
+  // Nothing typed: the words say so, so no model gets an empty turn.
+  expect(((await messageContent('', [{kind: 'image', uri: 'x', name: 'x.png'}], read)) as any)[0].text).toBe('(see the attached)');
 });

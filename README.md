@@ -33,7 +33,7 @@ It began as the chat in the Flutter Gus app (`gus/app/lib/chat_view.dart`,
 | `Composer`, `MessageBubble`, `MessageMenu`, `ModelPicker`, `Sheet`, `Markdown` | its parts, for a screen that needs only some |
 | `StepGroupTile`, `StepActivity`, `StepPanel`, `StepSheet`, `StepTile` | a turn's trail of tool calls and thoughts (below) |
 | `WorkingBorder` | the highlight that runs round the composer while a turn runs; the composer already wears it |
-| `gateway(baseUrl, app)`, `useGatewayChat` | the LLM gateway (`~/projects/gateway`): the model list, and a reply streamed from any model, for an app with no server of its own in between |
+| `gateway(baseUrl, app)`, `useGatewayChat` | the LLM gateway (`~/projects/gateway`): the model list, and a reply streamed from any model, for an app with no server of its own in between. Pictures and files sent from the composer go with the message (0.6.0): `messageContent` makes them OpenAI `image_url` and `file` parts, read with `readAttachment` (XMLHttpRequest + FileReader, no native module) or the app's own `read`; the gateway gives Claude the files to Read and a model server the pictures and text files |
 
 ### What the app lends (`ChatServices`)
 

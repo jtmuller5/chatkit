@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 
-import type {ChatMessage, ChatModel} from './types';
+import type {Attachment, ChatMessage, ChatModel} from './types';
 
 /**
  * THE LLM GATEWAY (`~/projects/gateway`): the list of models, and a reply streamed from
@@ -14,7 +14,58 @@ export type GatewayEvent =
   | {type: 'final'; text: string}
   | {type: 'error'; message: string};
 
-export type GatewayMessage = {role: 'system' | 'user' | 'assistant'; content: string};
+/** A piece of a message, as OpenAI's API has them: words, a picture, or a file. */
+export type GatewayPart =
+  | {type: 'text'; text: string}
+  | {type: 'image_url'; image_url: {url: string}}
+  | {type: 'file'; file: {filename: string; file_data: string}};
+
+export type GatewayMessage = {role: 'system' | 'user' | 'assistant'; content: string | GatewayPart[]};
+
+/** Reads an attachment as a `data:` URL. */
+export type AttachmentReader = (a: Attachment) => Promise<string>;
+
+/**
+ * An attachment's bytes as a `data:` URL, with what React Native has (no native module):
+ * an XMLHttpRequest for the uri as a blob (file:// and content:// both work), then a
+ * FileReader. An app that has its own way in passes it to `useGatewayChat` as `read`.
+ */
+export const readAttachment: AttachmentReader = a =>
+  new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.responseType = 'blob';
+    xhr.onload = () => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const url = String(reader.result ?? '');
+        // Some readers give the blob's type as application/octet-stream: say what it is.
+        resolve(a.mime && url.startsWith('data:application/octet-stream') ? url.replace('application/octet-stream', a.mime) : url);
+      };
+      reader.onerror = () => reject(new Error(`Couldn't read ${a.name}`));
+      reader.readAsDataURL(xhr.response);
+    };
+    xhr.onerror = () => reject(new Error(`Couldn't read ${a.name}`));
+    xhr.open('GET', a.uri);
+    xhr.send();
+  });
+
+/**
+ * A message's words and attachments as the gateway takes them: pictures as `image_url`
+ * parts, anything else as `file` parts. The gateway hands them on: a CLI model (Claude
+ * on the plan) reads them from a folder of the turn's own, a model server gets the
+ * pictures and text files inlined. With nothing attached it is just the words.
+ */
+export async function messageContent(text: string, attachments: Attachment[] = [],
+                                     read: AttachmentReader = readAttachment): Promise<string | GatewayPart[]> {
+  if (!attachments.length) return text;
+  const parts: GatewayPart[] = [{type: 'text', text: text || '(see the attached)'}];
+  for (const a of attachments) {
+    const url = await read(a);
+    if (a.kind === 'image') parts.push({type: 'image_url', image_url: {url}});
+    else parts.push({type: 'file', file: {filename: a.name, file_data: url}});
+  }
+  return parts;
+}
 
 /** The events in one piece of the stream. `rest` is the unfinished line to keep. */
 export function parseStream(buffer: string): {events: GatewayEvent[]; rest: string} {
@@ -109,12 +160,22 @@ export function gateway(baseUrl: string, app: string) {
  * A CONVERSATION WITH ANY MODEL, kept on this screen: for an app that just wants to talk
  * to a model, with no server of its own in between. Gives what `ChatView` takes.
  */
-export function useGatewayChat({baseUrl, app, model, system}: {baseUrl: string; app: string; model: string; system?: string}) {
+export function useGatewayChat({baseUrl, app, model, system, read = readAttachment}: {
+  baseUrl: string;
+  app: string;
+  model: string;
+  system?: string;
+  /** How an attachment's bytes are read (default: `readAttachment`). */
+  read?: AttachmentReader;
+}) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
   const [models, setModels] = useState<ChatModel[]>([]);
   const running = useRef<{stop: () => void} | null>(null);
   const log = useRef<ChatMessage[]>([]);
+  // What each of my messages was sent as, pictures and files included, so a later turn
+  // sends the same conversation without reading them again.
+  const sent = useRef(new Map<string, string | GatewayPart[]>());
 
   useEffect(() => {
     let live = true;
@@ -134,9 +195,19 @@ export function useGatewayChat({baseUrl, app, model, system}: {baseUrl: string; 
   };
 
   const send = useCallback(
-    async ({text}: {text: string}) => {
+    async ({text, attachments = []}: {text: string; attachments?: Attachment[]}) => {
       const stamp = Date.now();
-      const mine: ChatMessage = {id: `u${stamp}`, role: 'user', text};
+      // Read before anything is shown: a file that can't be read throws, and ChatView
+      // puts the words and the attachments back in the box with why.
+      const content = await messageContent(text, attachments, read);
+      const mine: ChatMessage = {
+        id: `u${stamp}`,
+        role: 'user',
+        text,
+        images: attachments.filter(a => a.kind === 'image').map(a => ({uri: a.uri})),
+        files: attachments.filter(a => a.kind === 'file').map(a => ({name: a.name})),
+      };
+      sent.current.set(mine.id, content);
       const reply: ChatMessage = {id: `a${stamp}`, role: 'assistant', text: ''};
       const before = [...log.current, mine];
       show(before);
@@ -148,7 +219,7 @@ export function useGatewayChat({baseUrl, app, model, system}: {baseUrl: string; 
           model,
           messages: [
             ...(system ? [{role: 'system' as const, content: system}] : []),
-            ...before.filter(m => !m.failed).map(m => ({role: m.role, content: m.text})),
+            ...before.filter(m => !m.failed).map(m => ({role: m.role, content: sent.current.get(m.id) ?? m.text})),
           ],
         },
         ev => {
@@ -165,7 +236,7 @@ export function useGatewayChat({baseUrl, app, model, system}: {baseUrl: string; 
       running.current = null;
       setBusy(false);
     },
-    [baseUrl, app, model, system],
+    [baseUrl, app, model, system, read],
   );
 
   const stop = useCallback(() => running.current?.stop(), []);
