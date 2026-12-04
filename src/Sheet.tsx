@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Animated, Easing, PanResponder, Platform, Pressable, ScrollView, Text, View, useWindowDimensions} from 'react-native';
+import {Animated, Easing, PanResponder, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions} from 'react-native';
 import {Check, LucideIcon} from 'lucide-react-native';
 
 import {Layer} from './Layer';
@@ -39,7 +39,9 @@ export function Sheet({
     if (open) {
       setMounted(true);
       drag.setValue(0);
-      Animated.timing(progress, {toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true}).start();
+      Animated.timing(progress, {toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true}).start(({finished}) => {
+        if (finished && Platform.OS === 'android') raiseKeyboard();
+      });
     } else {
       Animated.timing(progress, {toValue: 0, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: true}).start(({finished}) => {
         if (finished) setMounted(false);
@@ -98,6 +100,21 @@ export function Sheet({
       </View>
     </Layer>
   );
+}
+
+/**
+ * AN `autoFocus` FIELD IN A SHEET GETS NO KEYBOARD ON ANDROID: it is focused on mount,
+ * before the Modal's window can show one, so the caret is there and the keyboard is not
+ * (seen on the Pixel, 2026-12-04, Systems' New group). Once the sheet is in, the focused
+ * field is focused again, which asks for the keyboard. React Native ignores focusing the
+ * field it thinks is focused, hence the blur first and the focus on the next tick, after
+ * the blur has reached it.
+ */
+function raiseKeyboard() {
+  const field = TextInput.State.currentlyFocusedInput();
+  if (!field) return;
+  TextInput.State.blurTextInput(field);
+  setTimeout(() => TextInput.State.focusTextInput(field), 30);
 }
 
 /** A heading inside a sheet, over a group of rows. */
