@@ -291,11 +291,7 @@ export function ChatView({
             </ScrollView>
           </View>
         )}
-        {!!line && (
-          <Text numberOfLines={3} style={{color: t.error, fontSize: 13, paddingHorizontal: 8, paddingBottom: 6}}>
-            {line}
-          </Text>
-        )}
+        {!!line && <NoticeLine text={line} />}
         <Composer
           value={draft}
           onChangeText={setDraft}
@@ -346,6 +342,44 @@ function Working({label}: {label?: string | React.ReactNode}) {
       <Text numberOfLines={1} style={{color: t.muted, fontSize: 14, marginLeft: 10, flexShrink: 1}}>
         {label || 'Working…'}
       </Text>
+    </View>
+  );
+}
+
+/**
+ * The line above the composer that needs the person (an error). Three lines until tapped;
+ * then all of it, selectable, with Copy (when the app lends `copy`) and Less, so an error
+ * longer than the screen can be read whole and passed on (Joe, 2026-12-04).
+ */
+function NoticeLine({text}: {text: string}) {
+  const {theme: t, services} = useKit();
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [text]);
+  return (
+    <View style={{paddingHorizontal: 8, paddingBottom: 6}}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={open ? 'The whole message' : 'Show the whole message'}
+        onPress={() => !open && setOpen(true)}
+        onLongPress={() => services.copy?.(text)}>
+        <ScrollView style={{maxHeight: open ? 240 : undefined}} scrollEnabled={open} nestedScrollEnabled>
+          <Text selectable={open} numberOfLines={open ? undefined : 3} style={{color: t.error, fontSize: 13, lineHeight: 18}}>
+            {text}
+          </Text>
+        </ScrollView>
+      </Pressable>
+      {open && (
+        <View style={{flexDirection: 'row', justifyContent: 'flex-end', marginTop: 4}}>
+          {!!services.copy && (
+            <Pressable accessibilityRole="button" accessibilityLabel="Copy the message" hitSlop={6} onPress={() => services.copy?.(text)} style={{paddingHorizontal: 10, paddingVertical: 4}}>
+              <Text style={{color: t.accent, fontSize: 13, fontWeight: '600'}}>Copy</Text>
+            </Pressable>
+          )}
+          <Pressable accessibilityRole="button" accessibilityLabel="Show less" hitSlop={6} onPress={() => setOpen(false)} style={{paddingHorizontal: 10, paddingVertical: 4}}>
+            <Text style={{color: t.accent, fontSize: 13, fontWeight: '600'}}>Less</Text>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }

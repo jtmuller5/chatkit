@@ -459,3 +459,16 @@ test('the questions are read from an AskUserQuestion step, and the answers becom
   expect(questionsFrom({kind: 'tool', name: 'AskUserQuestion', body: '{"questions": [{"quest'})).toBeNull();
   expect(answerText([AUTH, PARTS], {'Which sign-in?': 'Google', 'Which parts?': 'App'})).toBe('Which sign-in?\n→ Google\n\nWhich parts?\n→ App');
 });
+
+
+test('the notice opens whole on a tap, with Copy and Less', () => {
+  const copy = jest.fn();
+  const long = 'API Error: 502 ' + 'x'.repeat(600);
+  const {tree} = mount({notice: long}, {copy});
+  expect(has(tree, 'Copy the message')).toBe(false);
+  act(() => byLabel(tree, 'Show the whole message').props.onPress());
+  act(() => byLabel(tree, 'Copy the message').props.onPress());
+  expect(copy).toHaveBeenCalledWith(long);
+  act(() => byLabel(tree, 'Show less').props.onPress());
+  expect(has(tree, 'Copy the message')).toBe(false);
+});
