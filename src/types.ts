@@ -68,6 +68,9 @@ export type ChatModel = {
   group?: string;
   /** Why it cannot be picked now; shown under the label and the row is disabled. */
   unavailable?: string;
+  /** Whose mark to show: anthropic, google, openai, qwen, zai, deepseek, mistral, kimi.
+   * Left out, it is read from the id and label ("Opus" is Anthropic's, "GLM" Z.ai's). */
+  maker?: string;
 };
 
 /** How hard the model thinks before it answers: a level to choose beside the model. */

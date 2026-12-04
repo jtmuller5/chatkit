@@ -1,4 +1,4 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {type ReactNode, useEffect, useRef, useState} from 'react';
 import {Image, Platform, Pressable, ScrollView, Text, TextInput, View} from 'react-native';
 import {ArrowUp, Camera, FileText, Images, Paperclip, Plus, SlidersHorizontal, X} from 'lucide-react-native';
 
@@ -28,6 +28,7 @@ export function Composer({
   onSend,
   onStop,
   modelLabel,
+  modelLogo,
   onPickModel,
   onSettings,
   placeholder = 'Message',
@@ -43,6 +44,8 @@ export function Composer({
   onStop?: () => void;
   /** The model chip's words; with no [onPickModel] there is no chip. */
   modelLabel?: string;
+  /** Drawn before the chip's words: the maker's mark (`ModelLogo`). */
+  modelLogo?: ReactNode;
   onPickModel?: () => void;
   onSettings?: () => void;
   placeholder?: string;
@@ -149,8 +152,9 @@ export function Composer({
               accessibilityRole="button"
               accessibilityLabel={`Model: ${modelLabel ?? 'choose'}`}
               onPress={onPickModel}
-              style={({pressed}) => ({flexShrink: 1, height: 34, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, borderColor: t.line, backgroundColor: pressed ? t.line : 'transparent'})}>
-              <Text numberOfLines={1} style={{color: t.text, fontSize: 14, fontWeight: '500'}}>
+              style={({pressed}) => ({flexShrink: 1, height: 34, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, borderColor: t.line, backgroundColor: pressed ? t.line : 'transparent'})}>
+              {modelLogo}
+              <Text numberOfLines={1} style={{flexShrink: 1, color: t.text, fontSize: 14, fontWeight: '500'}}>
                 {modelLabel || 'Model'}
               </Text>
             </Pressable>

@@ -6,6 +6,8 @@ export {MessageBubble} from './MessageBubble';
 export type {Anchor} from './MessageBubble';
 export {MessageMenu, builtInActions} from './MessageMenu';
 export {effortName, ModelPicker, modelName} from './ModelPicker';
+export {ModelLogo, modelMaker} from './ModelLogo';
+export type {Maker} from './logos';
 export {Sheet, SheetHeading, SheetRow} from './Sheet';
 export {Markdown} from './Markdown';
 export {StepActivity, StepGroupTile, StepPanel, StepSheet, StepTile, elapsedLabel, stepIcon, stepsMadeOf} from './Steps';

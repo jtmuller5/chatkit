@@ -1,6 +1,7 @@
 import React from 'react';
 import {Pressable, Text, View} from 'react-native';
 
+import {ModelLogo, modelMaker} from './ModelLogo';
 import {Sheet, SheetHeading, SheetRow} from './Sheet';
 import {useKit} from './theme';
 import type {ChatEffort, ChatModel} from './types';
@@ -41,6 +42,8 @@ export function ModelPicker({
     if (g) g.models.push(m);
     else groups.push({name, models: [m]});
   }
+  // When any model has a mark, every row keeps the space for one, so the names line up.
+  const marked = models.some(m => modelMaker(m));
   return (
     <Sheet open={open} onClose={onClose} title={title}>
       {!!efforts?.length && !!onEffort && (
@@ -73,6 +76,7 @@ export function ModelPicker({
             <SheetRow
               key={m.id}
               label={m.label}
+              leading={marked ? <View style={{width: 20, alignItems: 'center'}}>{modelMaker(m) && <ModelLogo model={m} size={20} />}</View> : undefined}
               detail={m.unavailable}
               disabled={!!m.unavailable}
               selected={m.id === selected}

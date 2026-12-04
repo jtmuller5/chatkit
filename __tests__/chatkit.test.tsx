@@ -3,7 +3,7 @@ import {Text} from 'react-native';
 import {GitFork} from 'lucide-react-native';
 import {act, create, ReactTestRenderer} from 'react-test-renderer';
 
-import {Attachment, ChatMessage, ChatModel, ChatProvider, ChatServices, ChatStep, ChatView, elapsedLabel, messageItems, modelName, parseStream, StepActivity, StepGroupTile, StepPanel, stepsMadeOf} from '../src';
+import {Attachment, ChatMessage, ChatModel, ChatProvider, ChatServices, ChatStep, ChatView, elapsedLabel, messageItems, modelMaker, modelName, parseStream, StepActivity, StepGroupTile, StepPanel, stepsMadeOf} from '../src';
 
 const MODELS: ChatModel[] = [
   {id: 'role:smart', label: 'GLM · the smart role', short: 'GLM', group: 'Roles'},
@@ -348,4 +348,28 @@ test('what is put into the text box is staged, through the app\'s listener', asy
   const off = jest.fn(() => () => {});
   mount({canAttach: false}, {receiveContent: off});
   expect(off).not.toHaveBeenCalled();
+});
+
+test('the maker of each gateway model is read from its words, and its mark is on the chip', () => {
+  // The gateway's list as it stood on 2026-12-03.
+  const list: [string, string, string | undefined][] = [
+    ['role:smart', 'GLM · the smart role (Sparks)', 'zai'],
+    ['role:fast', 'Qwen · the fast role (chonky)', 'qwen'],
+    ['claude', 'Claude plan (default)', 'anthropic'],
+    ['claude:haiku', 'Haiku (latest)', 'anthropic'],
+    ['local', 'Local (GLM, all Sparks)', 'zai'],
+    ['local:qwen38', 'Local (Qwen 3.8 Flash)', 'qwen'],
+    ['gemini:flash', 'Gemini Flash · Antigravity', 'google'],
+    ['codex:sol', 'GPT Sol · Codex', 'openai'],
+    ['local:mystery', 'Something new', undefined],
+  ];
+  for (const [id, label, maker] of list) expect([id, modelMaker({id, label})]).toEqual([id, maker]);
+  // The app can say it outright, and a maker with no mark draws none.
+  expect(modelMaker({id: 'x', label: 'Opus', maker: 'google'})).toBe('google');
+  expect(modelMaker({id: 'x', label: 'Opus', maker: 'nobody'})).toBeUndefined();
+
+  const {tree} = mount({models: MODELS, model: 'claude:opus', onModel: jest.fn()});
+  expect(has(tree, 'anthropic')).toBe(true);
+  act(() => byLabel(tree, 'Model: Opus').props.onPress());
+  expect(has(tree, 'zai')).toBe(true); // the GLM row in the sheet
 });

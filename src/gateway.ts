@@ -53,7 +53,7 @@ export function gateway(baseUrl: string, app: string) {
       const r = await fetch(`${base}/models`);
       if (!r.ok) throw new Error(`The gateway answered ${r.status}`);
       const rows: any[] = (await r.json()).models ?? [];
-      return rows.map(m => ({id: m.id, label: m.label ?? m.id, short: m.short || undefined, group: m.group || undefined}));
+      return rows.map(m => ({id: m.id, label: m.label ?? m.id, short: m.short || undefined, group: m.group || undefined, maker: m.maker || undefined}));
     },
 
     /**

@@ -53,6 +53,14 @@ Give the levels (`[{id: '', label: 'Default', short: ''}, {id: 'high', label: 'H
 and the model sheet gets a Thinking row of chips above the models; the level's short name
 follows the model on the chip ("Opus · High"). Picking a level leaves the sheet open.
 
+### The makers' marks: `ModelLogo`
+
+The model chip and every row of the model sheet show the mark of the company behind the
+model: Claude, Gemini, GPT, Qwen, GLM (Z.ai), DeepSeek, Mistral, Kimi. The maker is read
+from the model's id and label (`modelMaker`), so the gateway's list needs nothing new; a
+model can name it outright with `maker`. A model nothing names gets no mark. The SVGs are
+LobeHub's (MIT), copied into `src/logos.ts` by `scripts/logos.js`.
+
 ### The long-press menu
 
 Holding a message dims the page, lifts the message where it sat, and shows quick icons

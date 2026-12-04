@@ -6,6 +6,7 @@ import {Composer} from './Composer';
 import {Anchor, MessageBubble} from './MessageBubble';
 import {builtInActions, MessageMenu} from './MessageMenu';
 import {effortName, ModelPicker, modelName} from './ModelPicker';
+import {ModelLogo} from './ModelLogo';
 import {Sheet} from './Sheet';
 import {useKit} from './theme';
 import type {Attachment, ChatEffort, ChatItem, ChatMessage, ChatModel, Completion, MessageAction} from './types';
@@ -304,6 +305,7 @@ export function ChatView({
           onSend={send}
           onStop={onStop}
           modelLabel={chip}
+          modelLogo={chip ? <ModelLogo model={models?.find(m => m.id === (model ?? ''))} /> : undefined}
           onPickModel={chip ? onPickModel ?? (() => setPicking(true)) : undefined}
           onSettings={onSettings}
           placeholder={placeholder}

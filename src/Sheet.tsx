@@ -113,6 +113,7 @@ export function SheetHeading({text}: {text: string}) {
 /** One row of a sheet: an action, or a choice when [selected] is given. */
 export function SheetRow({
   icon: Icon,
+  leading,
   label,
   detail,
   onPress,
@@ -121,6 +122,8 @@ export function SheetRow({
   danger,
 }: {
   icon?: LucideIcon;
+  /** Drawn where the icon goes, for a mark that is not a Lucide icon (a model's maker). */
+  leading?: React.ReactNode;
   label: string;
   detail?: string;
   onPress: () => void;
@@ -144,8 +147,8 @@ export function SheetRow({
         opacity: disabled ? 0.45 : 1,
         backgroundColor: pressed ? t.surfaceHigh : 'transparent',
       })}>
-      {Icon && <Icon color={danger ? t.error : t.muted} size={20} strokeWidth={2} />}
-      <View style={{flex: 1, marginLeft: Icon ? 14 : 0}}>
+      {Icon ? <Icon color={danger ? t.error : t.muted} size={20} strokeWidth={2} /> : leading}
+      <View style={{flex: 1, marginLeft: Icon || leading ? 14 : 0}}>
         <Text numberOfLines={2} style={{color: danger ? t.error : t.text, fontSize: 16, fontWeight: selected ? '600' : '400'}}>
           {label}
         </Text>
