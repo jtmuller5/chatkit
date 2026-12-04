@@ -77,6 +77,10 @@ const qs = questionsFrom(step);           // null unless the step is an AskUserQ
 
 `claude -p` has the tool switched off ("AskUserQuestion is disabled for this session"), so
 an app whose server runs `-p` needs its own way to get the question out of the turn.
+Party and Loopland give each turn an `ask_user` MCP tool that takes the same input and
+ends the turn; the server keeps the questions on the reply (`questions`, then `answers`),
+and an answer is sent with `answer_to` (Party `server/party_server/ask_mcp.py`, Loopland
+`server/core/ask_tool.py`).
 
 ### The long-press menu
 
