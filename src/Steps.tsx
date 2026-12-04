@@ -128,7 +128,7 @@ export function StepGroupTile({
       accessibilityLabel={`Steps: ${count}${made ? `, ${made}` : ''}`}
       accessibilityState={{selected: !!selected}}
       onPress={onPress}
-      style={({pressed}) => ({flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, paddingLeft: 2, paddingRight: 8, paddingVertical: 8, borderRadius: 8, backgroundColor: selected ? t.accentSoft : pressed ? t.surfaceHigh : 'transparent'})}>
+      style={({pressed}) => ({flexDirection: 'row', alignItems: 'center', paddingLeft: 2, paddingRight: 8, paddingVertical: 8, borderRadius: 8, backgroundColor: selected ? t.accentSoft : pressed ? t.surfaceHigh : 'transparent'})}>
       <SquareTerminal color={t.muted} size={16} strokeWidth={2} />
       <Text numberOfLines={1} style={{flex: 1, marginLeft: 8, color: t.muted, fontSize: 13, fontWeight: '500'}}>
         {count}
@@ -159,7 +159,7 @@ export function StepActivity({step, showThinking, note}: {step: ChatStep | null;
     : [step.title.trim(), step.body.trim()].filter(Boolean).join('\n');
   const Icon = thinking ? Brain : SquareTerminal;
   return (
-    <View style={{height: 112, marginHorizontal: 12, marginBottom: 8, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: step.error ? t.error : t.line, backgroundColor: t.surface}}>
+    <View style={{height: 112, marginBottom: 8, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: step.error ? t.error : t.line, backgroundColor: t.surface}}>
       <View style={{flexDirection: 'row', alignItems: 'center'}}>
         <Icon color={t.muted} size={16} strokeWidth={2} />
         <Text numberOfLines={1} style={{flex: 1, marginLeft: 8, color: t.text, fontSize: 12.5, fontWeight: '500'}}>

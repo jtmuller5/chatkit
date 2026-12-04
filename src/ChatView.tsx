@@ -80,6 +80,9 @@ const UNSENT = new Map<string, Unsent[]>();
 let unsentNo = 0;
 const NONE: Unsent[] = [];
 
+/** The space either side of the feed and the composer: their edges line up. */
+export const GUTTER = 10;
+
 export const messageItems = (messages: ChatMessage[]): ChatItem[] => messages.map(message => ({kind: 'message', message}));
 
 /**
@@ -225,7 +228,9 @@ export function ChatView({
           scrollEventThrottle={64}
           keyExtractor={item => (item.kind === 'message' ? `m-${item.message.id}` : item.key)}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{paddingVertical: 10}}
+          // The feed has the composer tile's edges: the same 10 px gutter, and the rows
+          // add none of their own (Joe, 2026-12-03).
+          contentContainerStyle={{paddingVertical: 10, paddingHorizontal: GUTTER}}
           ListHeaderComponent={busy ? <Working label={working} /> : null}
           renderItem={({item}) =>
             item.kind === 'message' ? (
@@ -247,7 +252,7 @@ export function ChatView({
           }
         />
       )}
-      <View style={{paddingHorizontal: 10, paddingTop: 6, paddingBottom: insets.bottom + 8}}>
+      <View style={{paddingHorizontal: GUTTER, paddingTop: 6, paddingBottom: insets.bottom + 8}}>
         {away && (
           <Pressable
             accessibilityRole="button"
@@ -334,7 +339,7 @@ function Working({label}: {label?: string | React.ReactNode}) {
   const {theme: t} = useKit();
   if (label && typeof label !== 'string') return <>{label}</>;
   return (
-    <View style={{flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 8}}>
+    <View style={{flexDirection: 'row', alignItems: 'center', paddingVertical: 8}}>
       <ActivityIndicator size="small" color={t.accent} />
       <Text numberOfLines={1} style={{color: t.muted, fontSize: 14, marginLeft: 10, flexShrink: 1}}>
         {label || 'Working…'}

@@ -69,7 +69,7 @@ export function MessageBubble({
 
   if (mine) {
     return (
-      <View style={{alignItems: 'flex-end', paddingHorizontal: 12, paddingVertical: 4}}>
+      <View style={{alignItems: 'flex-end', paddingVertical: 4}}>
         {pictures}
         {files}
         {!!message.text && (
@@ -112,7 +112,7 @@ export function MessageBubble({
     );
   }
   return (
-    <View style={{paddingHorizontal: 14, paddingVertical: 6}}>
+    <View style={{paddingVertical: 6}}>
       {pictures}
       {files}
       <Pressable ref={box} accessibilityHint={onLongPress ? 'Hold for actions' : undefined} onLongPress={held} delayLongPress={320}>
