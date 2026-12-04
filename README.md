@@ -61,6 +61,23 @@ from the model's id and label (`modelMaker`), so the gateway's list needs nothin
 model can name it outright with `maker`. A model nothing names gets no mark. The SVGs are
 LobeHub's (MIT), copied into `src/logos.ts` by `scripts/logos.js`.
 
+### Questions from the model: `QuestionCard`
+
+Claude Code's `AskUserQuestion` (one to four questions, options to tap, some taking
+several answers, and Other for typed words), drawn as a card in the conversation. One
+question with one answer is sent on the tap; anything more waits for Send answers.
+`answered` draws it read-only afterwards.
+
+```tsx
+const qs = questionsFrom(step);           // null unless the step is an AskUserQuestion call
+{kind: 'custom', key: `q-${step.id}`, render: () => (
+  <QuestionCard questions={qs} answered={answers} onAnswer={a => api.send(id, answerText(qs, a))} />
+)}
+```
+
+`claude -p` has the tool switched off ("AskUserQuestion is disabled for this session"), so
+an app whose server runs `-p` needs its own way to get the question out of the turn.
+
 ### The long-press menu
 
 Holding a message dims the page, lifts the message where it sat, and shows quick icons

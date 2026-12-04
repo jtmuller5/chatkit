@@ -8,6 +8,7 @@ import {
   FileText,
   Globe,
   ListChecks,
+  MessageCircleQuestion,
   LucideIcon,
   Network,
   Pencil,
@@ -52,6 +53,7 @@ const ICONS: Record<string, LucideIcon> = {
   Task: Network,
   Agent: Network,
   TodoWrite: ListChecks,
+  AskUserQuestion: MessageCircleQuestion,
 };
 export const stepIcon = (name: string): LucideIcon => ICONS[name] ?? Wrench;
 

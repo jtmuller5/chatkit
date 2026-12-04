@@ -81,6 +81,19 @@ export type ChatEffort = {
   short?: string;
 };
 
+/** A question the model asks, with answers to tap: Claude Code's `AskUserQuestion`. */
+export type ChatQuestion = {
+  question: string;
+  /** A word or two over it: "Auth method". */
+  header?: string;
+  options: {label: string; description?: string}[];
+  /** Several answers may be chosen. */
+  multiSelect?: boolean;
+};
+
+/** Answers keyed by question; several answers to one question are joined with ", ". */
+export type QuestionAnswers = Record<string, string>;
+
 /** One thing the long-press menu can do. */
 export type MessageAction = {icon: LucideIcon; label: string; onPress: () => void; danger?: boolean};
 

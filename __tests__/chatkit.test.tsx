@@ -3,7 +3,7 @@ import {Text} from 'react-native';
 import {GitFork} from 'lucide-react-native';
 import {act, create, ReactTestRenderer} from 'react-test-renderer';
 
-import {Attachment, ChatMessage, ChatModel, ChatProvider, ChatServices, ChatStep, ChatView, elapsedLabel, messageContent, messageItems, modelMaker, modelName, parseStream, StepActivity, StepGroupTile, StepPanel, stepsMadeOf} from '../src';
+import {answerText, Attachment, ChatMessage, ChatModel, ChatProvider, ChatQuestion, QuestionCard, questionsFrom, ChatServices, ChatStep, ChatView, elapsedLabel, messageContent, messageItems, modelMaker, modelName, parseStream, StepActivity, StepGroupTile, StepPanel, stepsMadeOf} from '../src';
 
 const MODELS: ChatModel[] = [
   {id: 'role:smart', label: 'GLM · the smart role', short: 'GLM', group: 'Roles'},
@@ -389,4 +389,73 @@ test('pictures and files go to the gateway as parts of the message', async () =>
   ]);
   // Nothing typed: the words say so, so no model gets an empty turn.
   expect(((await messageContent('', [{kind: 'image', uri: 'x', name: 'x.png'}], read)) as any)[0].text).toBe('(see the attached)');
+});
+
+function card(props: Partial<React.ComponentProps<typeof QuestionCard>> & {questions: ChatQuestion[]}) {
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(
+      <ChatProvider services={{}}>
+        <QuestionCard {...props} />
+      </ChatProvider>,
+    );
+  });
+  mounted.push(tree);
+  return tree;
+}
+
+const AUTH: ChatQuestion = {question: 'Which sign-in?', header: 'Auth', options: [{label: 'Google', description: 'One tap on Android'}, {label: 'Email link'}]};
+const PARTS: ChatQuestion = {question: 'Which parts?', multiSelect: true, options: [{label: 'Server'}, {label: 'App'}, {label: 'Docs'}]};
+
+test('one question with one answer is sent the moment it is tapped', () => {
+  const onAnswer = jest.fn();
+  const tree = card({questions: [AUTH], onAnswer});
+  expect(texts(tree)).toEqual(expect.arrayContaining(['AUTH', 'Which sign-in?', 'One tap on Android']));
+  expect(has(tree, 'Send answer')).toBe(false);
+  act(() => byLabel(tree, 'Google').props.onPress());
+  expect(onAnswer).toHaveBeenCalledWith({'Which sign-in?': 'Google'});
+});
+
+test('several questions wait for Send answers; Other takes typed words; several answers join', () => {
+  const onAnswer = jest.fn();
+  const tree = card({questions: [AUTH, PARTS], onAnswer});
+  const send = () => byLabel(tree, 'Send answers');
+  act(() => byLabel(tree, 'Email link').props.onPress());
+  expect(send().props.disabled).toBe(true); // the second is unanswered
+  act(() => byLabel(tree, 'Server').props.onPress());
+  act(() => byLabel(tree, 'Docs').props.onPress());
+  act(() => tree.root.findAll(n => n.props.accessibilityLabel === 'Other' && n.props.onPress)[1].props.onPress());
+  act(() => tree.root.findByProps({accessibilityLabel: 'Your answer: Which parts?'}).props.onChangeText('  the CLI '));
+  expect(send().props.disabled).toBe(false);
+  act(() => send().props.onPress());
+  expect(onAnswer).toHaveBeenCalledWith({'Which sign-in?': 'Email link', 'Which parts?': 'Server, Docs, the CLI'});
+  // One question answered under Other needs the button, then sends the words.
+  const one = jest.fn();
+  const t2 = card({questions: [AUTH], onAnswer: one});
+  act(() => byLabel(t2, 'Other').props.onPress());
+  act(() => t2.root.findByProps({accessibilityLabel: 'Your answer: Which sign-in?'}).props.onChangeText('Passkeys'));
+  act(() => byLabel(t2, 'Send answer').props.onPress());
+  expect(one).toHaveBeenCalledWith({'Which sign-in?': 'Passkeys'});
+});
+
+test('an answered card shows what was chosen and changes nothing', () => {
+  const tree = card({questions: [AUTH, PARTS], answered: {'Which sign-in?': 'Google', 'Which parts?': 'App, the CLI'}});
+  const state = (label: string) => tree.root.findAll(n => n.props.accessibilityLabel === label && n.props.accessibilityState)[0].props.accessibilityState;
+  expect(state('Google')).toEqual({selected: true, disabled: true});
+  expect(state('Email link')).toEqual({selected: false, disabled: true});
+  expect(state('App')).toEqual({checked: true, disabled: true});
+  expect(texts(tree)).toContain('the CLI');
+  expect(has(tree, 'Send answers')).toBe(false);
+});
+
+test('the questions are read from an AskUserQuestion step, and the answers become a message', () => {
+  const body = JSON.stringify({questions: [{question: 'Which sign-in?', header: 'Auth', multiSelect: false, options: [{label: 'Google', description: 'One tap'}, {label: 'Email link', description: ''}]}]});
+  expect(questionsFrom({kind: 'tool', name: 'AskUserQuestion', body})).toEqual([
+    {question: 'Which sign-in?', header: 'Auth', options: [{label: 'Google', description: 'One tap'}, {label: 'Email link'}]},
+  ]);
+  const quoted = JSON.stringify({questions: JSON.stringify(JSON.parse(body).questions)});
+  expect(questionsFrom({kind: 'tool', name: 'AskUserQuestion', body: quoted})?.[0].options[0].label).toBe('Google');
+  expect(questionsFrom({kind: 'tool', name: 'Bash', body})).toBeNull();
+  expect(questionsFrom({kind: 'tool', name: 'AskUserQuestion', body: '{"questions": [{"quest'})).toBeNull();
+  expect(answerText([AUTH, PARTS], {'Which sign-in?': 'Google', 'Which parts?': 'App'})).toBe('Which sign-in?\n→ Google\n\nWhich parts?\n→ App');
 });
