@@ -491,6 +491,7 @@ test('one model list for every app: the gateway\'s, under plan headings, in plan
     ['role:smart', 'Roles'],
   ]);
   expect(modelsFromRows(rows, (r: {provider?: string}) => r.provider !== 'role')).toHaveLength(4);
+  expect(modelsFromRows([{id: 'local:qwen38', provider: 'local', unavailable: 'Not being served: Spark-4'}])[0].unavailable).toBe('Not being served: Spark-4');
 
   // Two screens, one fetch.
   const fetchMock = jest.fn(async () => ({ok: true, json: async () => ({models: rows})}));

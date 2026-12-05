@@ -25,6 +25,10 @@ export type GatewayModel = {
   tools?: boolean;
   context?: number;
   max_output?: number;
+  /** Why it cannot be used now: its machine is not serving it (the gateway's serving.py). */
+  unavailable?: string;
+  /** Where it runs, as a person names it ("chonky · GPU 0"). */
+  machine?: string;
 };
 
 /** Headings people read, by the gateway's provider, in the order the picker shows them. */
@@ -80,6 +84,9 @@ export function modelsFromRows(rows: GatewayModel[], include?: (row: GatewayMode
       label: r.label || r.id,
       short: r.short || undefined,
       group: heading.get(r.provider ?? '') ?? r.group ?? undefined,
+      // Greyed out with the reason in the picker, never hidden: the machine may be in
+      // another mode, and the row says so.
+      unavailable: r.unavailable || undefined,
     }));
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "chatkit",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Joe's chat screen for React Native: messages, the composer with attachments and a model picker, Stop, and the long-press message menu. One package for every app.",
   "main": "src/index.ts",
   "types": "src/index.ts",
