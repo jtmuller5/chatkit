@@ -272,6 +272,12 @@ export function ChatView({
           scrollEventThrottle={64}
           keyExtractor={item => (item.kind === 'message' ? `m-${item.message.id}` : item.key)}
           keyboardShouldPersistTaps="handled"
+          // READING BACK WHILE A REPLY STREAMS (Joe, 2026-12-05: "when I try to scroll up
+          // when it's streaming it is jumpy"). The list is inverted, so a growing newest
+          // message pushed everything above it up the screen. Now the first visible message
+          // that is not the newest holds its place while the newest grows, and the list only
+          // follows the stream when it is already at the bottom (within 48 px).
+          maintainVisibleContentPosition={{minIndexForVisible: 1, autoscrollToTopThreshold: 48}}
           // The feed has the composer tile's edges: the same 10 px gutter, and the rows
           // add none of their own (Joe, 2026-12-03).
           contentContainerStyle={{paddingVertical: 10, paddingHorizontal: GUTTER}}
