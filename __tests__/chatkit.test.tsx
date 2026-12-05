@@ -495,7 +495,7 @@ test('one model list for every app: the gateway\'s, under plan headings, in plan
 
   // Two screens, one fetch.
   const fetchMock = jest.fn(async () => ({ok: true, json: async () => ({models: rows})}));
-  (global as any).fetch = fetchMock;
+  (globalThis as any).fetch = fetchMock;
   const seen: ChatModel[][] = [];
   function Pick() {
     seen.push(useModelList('http://gw.test/'));
