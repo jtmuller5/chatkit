@@ -95,6 +95,10 @@ export type ChatQuestion = {
 export type QuestionAnswers = Record<string, string>;
 
 /** One thing the long-press menu can do. */
+/** What a rewind or a fork hands back to the chat: words and files to put in the box, to
+ * edit and send again. Left out, a rewind to your own message puts its words back. */
+export type Branched = {draft?: string; attachments?: Attachment[]} | void;
+
 export type MessageAction = {icon: LucideIcon; label: string; onPress: () => void; danger?: boolean};
 
 /** What the app lends the chat: things that need a native module, so the package needs

@@ -515,3 +515,59 @@ test('one model list for every app: the gateway\'s, under plan headings, in plan
   expect(seen[seen.length - 1].map(m => m.id)[0]).toBe('claude:opus');
   act(() => tree.unmount());
 });
+
+const hold = (tree: ReactTestRenderer, i: number) => {
+  const held = tree.root.findAll(n => n.props.accessibilityHint === 'Hold for actions' && typeof n.props.onLongPress === 'function');
+  act(() => held[i].props.onLongPress()); // inverted: 0 is the newest
+};
+const tapMenu = (tree: ReactTestRenderer, label: string) => {
+  jest.useFakeTimers();
+  act(() => byLabel(tree, label).props.onPress());
+  act(() => jest.runAllTimers());
+  jest.useRealTimers();
+};
+
+test('rewind and fork are in the menu only when the app gives their handlers', () => {
+  const {tree} = mount({}, {copy: jest.fn()});
+  hold(tree, 0);
+  expect(texts(tree)).not.toContain('Rewind to here');
+  expect(texts(tree)).not.toContain('Fork from here');
+
+  const on = mount({onRewind: jest.fn(), onFork: jest.fn(), canBranch: m => m.id !== '2'}, {copy: jest.fn()}).tree;
+  hold(on, 0); // the reply, which the app says cannot be cut at
+  expect(texts(on)).not.toContain('Rewind to here');
+  hold(on, 1);
+  expect(texts(on)).toEqual(expect.arrayContaining(['Rewind to here', 'Fork from here']));
+});
+
+test('a rewind asks first, then puts your own message back in the box', async () => {
+  const onRewind = jest.fn();
+  const {tree} = mount({onRewind});
+  hold(tree, 1);
+  tapMenu(tree, 'Rewind to here');
+  expect(texts(tree)).toContain('Rewind to this message?');
+  expect(onRewind).not.toHaveBeenCalled();
+  await act(async () => byLabel(tree, 'Rewind').props.onPress());
+  expect(onRewind).toHaveBeenCalledWith(MESSAGES[0]);
+  expect(tree.root.findByProps({accessibilityLabel: 'Message'}).props.value).toBe('What is p95?');
+});
+
+test('a fork puts back what the app returns; a failure says why; a running turn stops it', async () => {
+  const onFork = jest.fn().mockResolvedValueOnce({draft: 'edited'}).mockRejectedValueOnce(new Error('no session'));
+  const {tree} = mount({onFork});
+  hold(tree, 0);
+  tapMenu(tree, 'Fork from here');
+  expect(texts(tree)).toContain('Fork this conversation?');
+  await act(async () => byLabel(tree, 'Fork').props.onPress());
+  expect(tree.root.findByProps({accessibilityLabel: 'Message'}).props.value).toBe('edited');
+  hold(tree, 0);
+  tapMenu(tree, 'Fork from here');
+  await act(async () => byLabel(tree, 'Fork').props.onPress());
+  expect(texts(tree).join(' ')).toContain('Could not fork this chat: no session');
+
+  const busy = mount({onFork: jest.fn(), busy: true}).tree;
+  hold(busy, 0);
+  tapMenu(busy, 'Fork from here');
+  expect(texts(busy)).not.toContain('Fork this conversation?');
+  expect(texts(busy).join(' ')).toContain('Stop the running turn before forking.');
+});

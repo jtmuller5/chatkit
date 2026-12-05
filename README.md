@@ -22,7 +22,9 @@ It began as the chat in the Flutter Gus app (`gus/app/lib/chat_view.dart`,
   onSend={({text, attachments}) => api.send(id, text, attachments)}   // throw to put the words back
   onStop={() => api.stop(id)}
   models={models} model={chat.model} onModel={id => api.setModel(chatId, id)}
-  messageActions={m => ({actions: [{icon: GitFork, label: 'Fork from here', onPress: () => fork(m)}]})}
+  onRewind={m => api.rewind(id, m.id)}   // each one optional: left out, it is not offered
+  onFork={m => openChat(api.fork(id, m.id))}
+  messageActions={m => ({actions: [{icon: Lightbulb, label: 'Save as idea', onPress: () => save(m)}]})}
 />
 ```
 
@@ -94,7 +96,16 @@ run. Pass the result as `models` to `ChatView`.
 
 Holding a message dims the page, lifts the message where it sat, and shows quick icons
 above it and the actions under it (Samsung Messages' menu). Copy, Select text and Share
-are built in; `messageActions` adds the app's own (fork, rewind, save as a note).
+are built in; `messageActions` adds the app's own (save as a note).
+
+**Rewind and fork are toggles**: give `onRewind` or `onFork` and "Rewind to here" or "Fork
+from here" joins the menu; leave it out and it is not there. Each asks first in a sheet
+saying what it does. Neither runs while a turn does ("Stop the running turn before…").
+`canBranch(m)` leaves out messages the server cannot cut at (failed ones are left out
+anyway). Cutting at your own message cuts before it, so it can be edited and resent: the
+handler can return `{draft, attachments}` to put in the box, and a rewind that returns
+nothing puts the message's own words there. A handler that throws shows "Could not
+rewind this chat: …" above the box. The server does the cutting; the chat only asks.
 
 ### While typing: `completions`, `onDraftChange`
 

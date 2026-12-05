@@ -1,6 +1,6 @@
 import React, {useEffect, useMemo, useReducer, useRef, useState} from 'react';
 import {ActivityIndicator, FlatList, Pressable, ScrollView, Text, View} from 'react-native';
-import {ArrowDown} from 'lucide-react-native';
+import {ArrowDown, GitFork, History} from 'lucide-react-native';
 
 import {Composer} from './Composer';
 import {Anchor, MessageBubble} from './MessageBubble';
@@ -9,7 +9,7 @@ import {effortName, ModelPicker, modelName} from './ModelPicker';
 import {ModelLogo} from './ModelLogo';
 import {Sheet} from './Sheet';
 import {useKit} from './theme';
-import type {Attachment, ChatEffort, ChatItem, ChatMessage, ChatModel, Completion, MessageAction} from './types';
+import type {Attachment, Branched, ChatEffort, ChatItem, ChatMessage, ChatModel, Completion, MessageAction} from './types';
 
 export type ChatViewProps = {
   /** The conversation, oldest first. `messageItems(messages)` makes it from plain messages. */
@@ -41,7 +41,21 @@ export type ChatViewProps = {
   onEffort?: (id: string) => void;
   /** The settings icon beside the chip. */
   onSettings?: () => void;
-  /** More for the long-press menu, after Copy, Select text and Share: fork, rewind… */
+  /**
+   * REWIND AND FORK, each on when the app gives its handler: "Rewind to here" and "Fork
+   * from here" join the long-press menu, and each asks first. A rewind continues this chat
+   * from the message, dropping what came after; a fork starts a new chat with everything
+   * up to it and leaves this one as it is. Rewinding to (or forking at) your own message
+   * cuts before it, so it can be edited and sent again: what the handler returns goes in
+   * the box, and with nothing returned a rewind puts the message's own words there.
+   * Neither is offered while a turn runs. Throwing shows why above the box.
+   */
+  onRewind?: (message: ChatMessage) => Promise<Branched> | Branched;
+  onFork?: (message: ChatMessage) => Promise<Branched> | Branched;
+  /** Which messages can be rewound to or forked at (all but failed ones, by default):
+   * leave out what the server cannot cut at, such as words said mid-turn. */
+  canBranch?: (message: ChatMessage) => boolean;
+  /** More for the long-press menu, after Copy, Select text and Share (and Rewind, Fork). */
   messageActions?: (message: ChatMessage) => {quick?: MessageAction[]; actions?: MessageAction[]};
   placeholder?: string;
   /** Words already in the box when the chat opens: a message being edited after a rewind. */
@@ -107,6 +121,9 @@ export function ChatView({
   onEffort,
   onSettings,
   messageActions,
+  onRewind,
+  onFork,
+  canBranch,
   placeholder,
   initialDraft = '',
   autoFocus,
@@ -127,6 +144,7 @@ export function ChatView({
   const [picking, setPicking] = useState(false);
   const [held, setHeld] = useState<{message: ChatMessage; anchor: Anchor} | null>(null);
   const [selecting, setSelecting] = useState<ChatMessage | null>(null);
+  const [asking, setAsking] = useState<{kind: 'rewind' | 'fork'; message: ChatMessage} | null>(null);
   // What was just sent, shown at once: the app's own copy arrives when its server answers.
   const [sent, setSent] = useState<ChatMessage | null>(null);
   // Scrolled up from the newest message: offer the way back down.
@@ -207,9 +225,34 @@ export function ChatView({
   const menu = useMemo(() => {
     if (!held) return {quick: [], actions: []};
     const base = builtInActions(held.message, services, setSelecting);
-    const more = messageActions?.(held.message) ?? {};
-    return {quick: [...base.quick, ...(more.quick ?? [])], actions: [...base.actions, ...(more.actions ?? [])]};
-  }, [held, services, messageActions]);
+    const m = held.message;
+    const cut = !m.failed && (canBranch?.(m) ?? true);
+    const branch: MessageAction[] = [
+      ...(onRewind && cut ? [{icon: History, label: 'Rewind to here', onPress: () => ask('rewind', m)}] : []),
+      ...(onFork && cut ? [{icon: GitFork, label: 'Fork from here', onPress: () => ask('fork', m)}] : []),
+    ];
+    const more = messageActions?.(m) ?? {};
+    return {quick: [...base.quick, ...(more.quick ?? [])], actions: [...base.actions, ...branch, ...(more.actions ?? [])]};
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [held, services, messageActions, onRewind, onFork, canBranch, busy]);
+
+  // A running turn is stopped first: cutting under it would lose what it is writing.
+  const ask = (kind: 'rewind' | 'fork', message: ChatMessage) =>
+    busy ? setFailed(`Stop the running turn before ${kind === 'fork' ? 'forking' : 'rewinding'}.`) : setAsking({kind, message});
+  const branchTo = async () => {
+    const a = asking;
+    setAsking(null);
+    if (!a) return;
+    setFailed(null);
+    try {
+      const back = await (a.kind === 'fork' ? onFork : onRewind)?.(a.message);
+      const words = back?.draft ?? (a.kind === 'rewind' && a.message.role === 'user' ? a.message.text : undefined);
+      if (words != null) setDraft(words);
+      if (back?.attachments) setStaged(back.attachments);
+    } catch (e) {
+      setFailed(`Could not ${a.kind} this chat: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
 
   const note = modelNote || (onEffort ? effortName(efforts, effort) : '');
   const chip = (onModel || onPickModel) && models?.length ? modelName(models, model) + (note ? ` · ${note}` : '') : undefined;
@@ -313,6 +356,7 @@ export function ChatView({
         <ModelPicker open={picking} onClose={() => setPicking(false)} models={models} selected={model} onSelect={onModel} efforts={efforts} effort={effort} onEffort={onEffort} />
       )}
       <MessageMenu message={held?.message ?? null} anchor={held?.anchor ?? null} quick={menu.quick} actions={menu.actions} onClose={() => setHeld(null)} />
+      <BranchSheet asking={asking} onCancel={() => setAsking(null)} onGo={branchTo} />
       <Sheet open={!!selecting} onClose={() => setSelecting(null)} title="Select text">
         <Text selectable style={{color: t.text, fontSize: 16, lineHeight: 23, paddingHorizontal: 16, paddingVertical: 8}}>
           {selecting?.text}
@@ -331,6 +375,43 @@ const bubble = (id: string, text: string, attachments: Attachment[], more: Parti
   files: attachments.filter(a => a.kind === 'file').map(a => ({name: a.name})),
   ...more,
 });
+
+/** Asked before a rewind or a fork: what it does, Cancel, and the action. */
+function BranchSheet({asking, onCancel, onGo}: {asking: {kind: 'rewind' | 'fork'; message: ChatMessage} | null; onCancel: () => void; onGo: () => void}) {
+  const {theme: t} = useKit();
+  // Kept while the sheet slides away, so its words do not go blank as it closes.
+  const last = useRef(asking);
+  if (asking) last.current = asking;
+  const a = asking ?? last.current;
+  const fork = a?.kind === 'fork';
+  const mine = a?.message.role === 'user';
+  const body = fork
+    ? mine
+      ? 'A new chat gets everything before this message, with the message ready to edit and send. This chat stays as it is.'
+      : 'A new chat gets the conversation up to and including this reply, and carries on from there. This chat stays as it is.'
+    : (mine ? 'Continue from before this message, with it in the box to edit and send. ' : 'Continue from this reply. ') +
+      'Everything after it is dropped. Rewinding does not undo files, commands or other actions.';
+  const button = (label: string, onPress: () => void, main: boolean) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={{flex: 1, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: main ? t.accent : t.surfaceHigh}}>
+      <Text numberOfLines={1} style={{color: main ? t.onAccent : t.text, fontSize: 15, fontWeight: '600'}}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+  return (
+    <Sheet open={!!asking} onClose={onCancel} title={fork ? 'Fork this conversation?' : 'Rewind to this message?'}>
+      <Text style={{color: t.muted, fontSize: 15, lineHeight: 21, paddingHorizontal: 16, paddingTop: 4}}>{body}</Text>
+      <View style={{flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8}}>
+        {button('Cancel', onCancel, false)}
+        {button(fork ? 'Fork' : 'Rewind', onGo, true)}
+      </View>
+    </Sheet>
+  );
+}
 
 /** The line under the newest message while a turn runs. */
 function Working({label}: {label?: string | React.ReactNode}) {
