@@ -18,4 +18,6 @@ export {darkTheme, lightTheme, useChatTheme} from './theme';
 export type {ChatTheme, Insets} from './theme';
 export {gateway, messageContent, parseStream, readAttachment, useGatewayChat} from './gateway';
 export type {AttachmentReader, GatewayEvent, GatewayMessage, GatewayPart} from './gateway';
+export {loadModelRows, modelsFromRows, PROVIDER_GROUPS, useModelList} from './modelList';
+export type {GatewayModel} from './modelList';
 export type {Attachment, ChatEffort, ChatImage, ChatItem, ChatMessage, ChatModel, ChatQuestion, ChatServices, ChatStep, Completion, MessageAction, QuestionAnswers} from './types';

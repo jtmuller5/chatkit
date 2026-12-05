@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 
+import {loadModelRows, modelsFromRows} from './modelList';
 import type {Attachment, ChatMessage, ChatModel} from './types';
 
 /**
@@ -100,11 +101,9 @@ export function parseStream(buffer: string): {events: GatewayEvent[]; rest: stri
 export function gateway(baseUrl: string, app: string) {
   const base = baseUrl.replace(/\/+$/, '');
   return {
+    /** The gateway's list as the picker shows it (modelList.ts: one list for every app). */
     async models(): Promise<ChatModel[]> {
-      const r = await fetch(`${base}/models`);
-      if (!r.ok) throw new Error(`The gateway answered ${r.status}`);
-      const rows: any[] = (await r.json()).models ?? [];
-      return rows.map(m => ({id: m.id, label: m.label ?? m.id, short: m.short || undefined, group: m.group || undefined, maker: m.maker || undefined}));
+      return modelsFromRows(await loadModelRows(base));
     },
 
     /**

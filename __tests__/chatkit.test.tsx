@@ -472,3 +472,45 @@ test('the notice opens whole on a tap, with Copy and Less', () => {
   act(() => byLabel(tree, 'Show less').props.onPress());
   expect(has(tree, 'Copy the message')).toBe(false);
 });
+
+test('one model list for every app: the gateway\'s, under plan headings, in plan order', async () => {
+  const {modelsFromRows, useModelList} = require('../src');
+  const rows = [
+    {id: 'local', label: 'Local (GLM)', provider: 'local'},
+    {id: 'gemini:pro', label: 'Gemini Pro · Antigravity', short: 'Gemini Pro', provider: 'antigravity'},
+    {id: 'claude:opus', label: 'Opus (latest)', short: 'Opus', provider: 'claude'},
+    {id: 'codex:sol', label: 'GPT Sol · Codex', short: 'Sol', provider: 'codex'},
+    {id: 'role:smart', label: 'GLM · the smart role', provider: 'role'},
+  ];
+  const got = modelsFromRows(rows);
+  expect(got.map((m: ChatModel) => [m.id, m.group])).toEqual([
+    ['claude:opus', 'Claude · Anthropic plan'],
+    ['codex:sol', 'Codex · ChatGPT plan'],
+    ['gemini:pro', 'Gemini · Google plan'],
+    ['local', 'Local servers'],
+    ['role:smart', 'Roles'],
+  ]);
+  expect(modelsFromRows(rows, (r: {provider?: string}) => r.provider !== 'role')).toHaveLength(4);
+
+  // Two screens, one fetch.
+  const fetchMock = jest.fn(async () => ({ok: true, json: async () => ({models: rows})}));
+  (global as any).fetch = fetchMock;
+  const seen: ChatModel[][] = [];
+  function Pick() {
+    seen.push(useModelList('http://gw.test/'));
+    return null;
+  }
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = create(
+      <>
+        <Pick />
+        <Pick />
+      </>,
+    );
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock.mock.calls[0]).toEqual(['http://gw.test/models']);
+  expect(seen[seen.length - 1].map(m => m.id)[0]).toBe('claude:opus');
+  act(() => tree.unmount());
+});

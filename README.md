@@ -82,6 +82,14 @@ ends the turn; the server keeps the questions on the reply (`questions`, then `a
 and an answer is sent with `answer_to` (Party `server/party_server/ask_mcp.py`, Loopland
 `server/core/ask_tool.py`).
 
+### The model list: `useModelList(gatewayUrl, include?)`
+
+One list of models for every app: the LLM gateway's (`GET /models`), so a model added
+there shows in every picker. Claude, Codex and Gemini on Joe's plans, the local servers and
+the roles, under headings people read and in that order (`PROVIDER_GROUPS`). Read once for
+the whole app and again every five minutes. `include` leaves out a kind this app cannot
+run. Pass the result as `models` to `ChatView`.
+
 ### The long-press menu
 
 Holding a message dims the page, lifts the message where it sat, and shows quick icons
