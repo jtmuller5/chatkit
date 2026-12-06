@@ -88,7 +88,7 @@ export function MessageMenu({
               paddingVertical: 10,
               elevation: 8,
             }}>
-            {mine ? <Text style={{color: t.text, fontSize: 16, lineHeight: 22}}>{message.text}</Text> : <Markdown text={clip(message.text)} small />}
+            {mine ? <Text style={{color: t.text, fontSize: 16, lineHeight: 22}}>{message.text}</Text> : <Markdown text={clip(message.text)} small codeMenu={false} />}
           </View>
           <View style={[card, {borderRadius: 20, paddingVertical: 8, marginTop: GAP, minWidth: 220, maxWidth: '100%'}]}>
             {actions.map(a => (

@@ -571,3 +571,12 @@ test('a fork puts back what the app returns; a failure says why; a running turn 
   expect(texts(busy)).not.toContain('Fork this conversation?');
   expect(texts(busy).join(' ')).toContain('Stop the running turn before forking.');
 });
+
+test('tapping inline code opens its menu, and Copy code copies just the code', () => {
+  const copy = jest.fn();
+  const {tree} = mount({items: messageItems([{id: 'c1', role: 'assistant', text: 'Run `npm run dev` to start.'}])}, {copy});
+  const code = tree.root.findAll(n => n.type === Text && n.props.children === 'npm run dev' && typeof n.props.onPress === 'function')[0];
+  act(() => code.props.onPress());
+  act(() => byLabel(tree, 'Copy code').props.onPress());
+  expect(copy).toHaveBeenCalledWith('npm run dev');
+});

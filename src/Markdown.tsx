@@ -1,12 +1,24 @@
-import React, {useMemo} from 'react';
-import {Platform} from 'react-native';
-import MarkdownDisplay from 'react-native-markdown-display';
+import React, {useMemo, useState} from 'react';
+import {Platform, Text} from 'react-native';
+import MarkdownDisplay, {type ASTNode} from 'react-native-markdown-display';
+import {Copy, Share2} from 'lucide-react-native';
 
-import {useChatTheme} from './theme';
+import {Sheet, SheetRow} from './Sheet';
+import {useChatTheme, useKit} from './theme';
 
-/** A reply's text, as Markdown, in the chat's colours. */
-export function Markdown({text, small}: {text: string; small?: boolean}) {
+/**
+ * A reply's text, as Markdown, in the chat's colours.
+ *
+ * TAP INLINE CODE FOR ITS MENU (2026-12-06, Joe: "tap on any inline code line to open a
+ * menu. The first option should be a way to copy the code"): Copy code, then Share when
+ * the app lends it. [codeMenu] false leaves the code as plain text (the long-press menu's
+ * copy of a message, which is under a menu already).
+ */
+export function Markdown({text, small, codeMenu = true}: {text: string; small?: boolean; codeMenu?: boolean}) {
   const t = useChatTheme();
+  const {services} = useKit();
+  const [code, setCode] = useState<string | null>(null);
+  const menu = codeMenu && (!!services.copy || !!services.share);
   const size = small ? 14 : 16;
   const style = useMemo(
     () => ({
@@ -28,7 +40,46 @@ export function Markdown({text, small}: {text: string; small?: boolean}) {
     }),
     [t, size],
   );
-  return <MarkdownDisplay style={style}>{text}</MarkdownDisplay>;
+  const rules = useMemo(
+    () =>
+      menu
+        ? {
+            code_inline: (node: ASTNode, _children: unknown, _parent: unknown, styles: Record<string, object>, inherited: object = {}) => (
+              <Text
+                key={node.key}
+                accessibilityRole="button"
+                accessibilityHint="Opens a menu to copy it"
+                suppressHighlighting={false}
+                onPress={() => {
+                  services.haptic?.();
+                  setCode(node.content);
+                }}
+                style={[inherited, styles.code_inline]}>
+                {node.content}
+              </Text>
+            ),
+          }
+        : undefined,
+    [menu, services],
+  );
+  const run = (fn?: (s: string) => void) => () => {
+    const c = code;
+    setCode(null);
+    if (fn && c !== null) fn(c);
+  };
+  return (
+    <>
+      <MarkdownDisplay style={style} rules={rules}>
+        {text}
+      </MarkdownDisplay>
+      {menu && (
+        <Sheet open={code !== null} onClose={() => setCode(null)} title={code ?? undefined}>
+          {!!services.copy && <SheetRow icon={Copy} label="Copy code" onPress={run(services.copy)} />}
+          {!!services.share && <SheetRow icon={Share2} label="Share" onPress={run(services.share)} />}
+        </Sheet>
+      )}
+    </>
+  );
 }
 
 const MONO = Platform.select({ios: 'Menlo', macos: 'Menlo', default: 'monospace'});
