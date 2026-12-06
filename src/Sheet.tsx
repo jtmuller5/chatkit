@@ -26,6 +26,9 @@ export function Sheet({
 }) {
   const {theme: t, insets} = useKit();
   const mac = Platform.OS === 'macos';
+  // JS-driven on the Mac (0.9.3): there the native driver left the sheet at no opacity,
+  // unseen but taking every click, and a close never finished, so it never went away.
+  const native = !mac;
   const {height: screen} = useWindowDimensions();
   // 0 is closed (off screen, no dim), 1 is open. `drag` is a finger pulling it down.
   const progress = useRef(new Animated.Value(0)).current;
@@ -39,11 +42,11 @@ export function Sheet({
     if (open) {
       setMounted(true);
       drag.setValue(0);
-      Animated.timing(progress, {toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true}).start(({finished}) => {
+      Animated.timing(progress, {toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: native}).start(({finished}) => {
         if (finished && Platform.OS === 'android') raiseKeyboard();
       });
     } else {
-      Animated.timing(progress, {toValue: 0, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: true}).start(({finished}) => {
+      Animated.timing(progress, {toValue: 0, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: native}).start(({finished}) => {
         if (finished) setMounted(false);
       });
     }
@@ -55,9 +58,9 @@ export function Sheet({
       onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
       onPanResponderRelease: (_, g) => {
         if (g.dy > 80 || g.vy > 0.8) closeRef.current();
-        else Animated.spring(drag, {toValue: 0, useNativeDriver: true, bounciness: 0}).start();
+        else Animated.spring(drag, {toValue: 0, useNativeDriver: native, bounciness: 0}).start();
       },
-      onPanResponderTerminate: () => Animated.spring(drag, {toValue: 0, useNativeDriver: true, bounciness: 0}).start(),
+      onPanResponderTerminate: () => Animated.spring(drag, {toValue: 0, useNativeDriver: native, bounciness: 0}).start(),
     }),
   ).current;
 
