@@ -3,7 +3,7 @@ import {useEffect, useState} from 'react';
 import type {ChatModel} from './types';
 
 /**
- * THE MODEL LIST, ONE FOR EVERY APP (Joe, 2026-12-05: "move the model list to the chatkit
+ * THE MODEL LIST, ONE FOR EVERY APP (2026-12-05: "move the model list to the chatkit
  * package so every app gets the update"). The models live in the LLM gateway's list
  * (`~/projects/gateway`, `GET /models`): Claude on the plan, Codex on the ChatGPT plan,
  * Gemini through Antigravity on the Google plan, the local servers and the roles. A model

@@ -18,7 +18,7 @@ const TAILS = [0.25, 0.17, 0.1, 0.04];
  * takes no touches. With "reduce motion" on, the outline is the accent colour and still.
  *
  * The head is moved by redrawing plain rects on a timer. It was an `Animated` value on the
- * SVG's `strokeDashoffset` until 2026-12-03, when Joe reported no border on his phone; the
+ * SVG's `strokeDashoffset` until 2026-12-03, when a phone showed no border; the
  * timer version was then seen moving on the Android emulator (new architecture,
  * react-native-svg 15). Do not go back to the animated prop without seeing it on a device.
  */

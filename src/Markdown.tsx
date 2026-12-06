@@ -9,7 +9,7 @@ import {useChatTheme, useKit} from './theme';
 /**
  * A reply's text, as Markdown, in the chat's colours.
  *
- * TAP INLINE CODE FOR ITS MENU (2026-12-06, Joe: "tap on any inline code line to open a
+ * TAP INLINE CODE FOR ITS MENU (2026-12-06: "tap on any inline code line to open a
  * menu. The first option should be a way to copy the code"): Copy code, then Share when
  * the app lends it. [codeMenu] false leaves the code as plain text (the long-press menu's
  * copy of a message, which is under a menu already).

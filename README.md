@@ -1,6 +1,6 @@
 # chatkit
 
-Joe's chat screen for React Native, in one package every app uses: the conversation, the
+A chat screen for React Native, in one package every app uses: the conversation, the
 composer (attachments, the model chip, Send that becomes Stop), and the long-press message
 menu. Decided 2026-12-03, so the chat is built once and not again in each app.
 
@@ -87,7 +87,7 @@ and an answer is sent with `answer_to` (Party `server/party_server/ask_mcp.py`, 
 ### The model list: `useModelList(gatewayUrl, include?)`
 
 One list of models for every app: the LLM gateway's (`GET /models`), so a model added
-there shows in every picker. Claude, Codex and Gemini on Joe's plans, the local servers and
+there shows in every picker. Claude, Codex and Gemini on your plans, the local servers and
 the roles, under headings people read and in that order (`PROVIDER_GROUPS`). Read once for
 the whole app and again every five minutes. `include` leaves out a kind this app cannot
 run. Pass the result as `models` to `ChatView`.

@@ -14,7 +14,7 @@ const GAP = 8;
 const SNIPPET_MAX = 220;
 
 /**
- * THE LONG-PRESS MENU, the way Samsung Messages does it (Joe, 2026-10-27, in Gus): the
+ * THE LONG-PRESS MENU, the way Samsung Messages does it (2026-10-27, in Gus): the
  * page dims, the message lifts out of it where it sat, quick icons sit above it and the
  * actions are listed under it. [anchor] is where the message is on screen, so the lifted
  * copy starts there, moved only as far as the menu needs to fit. A long reply is shown
