@@ -10,6 +10,20 @@ const MODELS: ChatModel[] = [
   {id: 'claude:opus', label: 'Opus (latest)', short: 'Opus', group: 'Claude plan'},
   {id: 'local:off', label: 'Qwen 3.8', group: 'Local servers', unavailable: 'Needs GLM mode on Spark-4'},
 ];
+
+// The trail's remembered view lives on the device: a real map, so a choice survives a
+// new panel in the test the way it does in the app.
+const mockStorage = new Map<string, string>();
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  __esModule: true,
+  default: {
+    getItem: (key: string) => Promise.resolve(mockStorage.get(key) ?? null),
+    setItem: (key: string, value: string) => {
+      mockStorage.set(key, value);
+      return Promise.resolve();
+    },
+  },
+}));
 const MESSAGES: ChatMessage[] = [
   {id: '1', role: 'user', text: 'What is p95?'},
   {id: '2', role: 'assistant', text: 'The value **95%** of samples fall under.', caption: 'Opus'},
@@ -302,6 +316,55 @@ test('the panel lists every step, and a step stays open in the caller\'s set', (
   expect(onClose).toHaveBeenCalled();
 });
 
+test('the trail view cycles compact, thoughts, everything, and is remembered', async () => {
+  const viewLabel = (t: ReactTestRenderer) =>
+    t.root.findAll(n => typeof n.props.accessibilityLabel === 'string' && n.props.accessibilityLabel.startsWith('Steps view: '))[0].props.accessibilityLabel;
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = create(
+      <ChatProvider>
+        <StepPanel steps={STEPS} scroll />
+      </ChatProvider>,
+    );
+  });
+  mounted.push(tree);
+  expect(viewLabel(tree)).toBe('Steps view: Compact');
+  expect(texts(tree).join('|')).not.toContain('Then the logs.'); // the thought waits, its first line showing
+  expect(texts(tree).join('|')).not.toContain('total 0');
+
+  act(() => byLabel(tree, 'Steps view: Compact').props.onPress());
+  expect(viewLabel(tree)).toBe('Steps view: Thoughts');
+  expect(texts(tree).join('|')).toContain('Then the logs.'); // every thought opens itself
+  expect(texts(tree).join('|')).not.toContain('total 0'); // a tool waits to be opened
+
+  act(() => byLabel(tree, 'Steps view: Thoughts').props.onPress());
+  expect(viewLabel(tree)).toBe('Steps view: Everything');
+  expect(texts(tree).join('|')).toContain('total 0'); // input and output too
+
+  // A row shut by hand stays shut while the view holds it, and a new view forgives it.
+  act(() => byLabel(tree, 'Bash ls -la /a/very/long/path/that/goes/on/and/on/for/a/while').props.onPress());
+  expect(texts(tree).join('|')).not.toContain('total 0');
+  act(() => byLabel(tree, 'Steps view: Everything').props.onPress());
+  expect(viewLabel(tree)).toBe('Steps view: Compact');
+  expect(texts(tree).join('|')).not.toContain('Then the logs.');
+
+  // The choice is remembered: the next panel starts where this one left off.
+  act(() => byLabel(tree, 'Steps view: Compact').props.onPress());
+  expect(viewLabel(tree)).toBe('Steps view: Thoughts');
+  expect(mockStorage.get('chatkit.stepView')).toBe('thoughts');
+  let again!: ReactTestRenderer;
+  await act(async () => {
+    again = create(
+      <ChatProvider>
+        <StepPanel steps={STEPS} scroll />
+      </ChatProvider>,
+    );
+  });
+  mounted.push(again);
+  expect(viewLabel(again)).toBe('Steps view: Thoughts');
+  expect(texts(again).join('|')).toContain('Then the logs.');
+});
+
 test('the composer is marked as working while a turn runs', () => {
   expect(has(mount({busy: true, onStop: jest.fn()}).tree, 'Model working')).toBe(true);
   expect(has(mount().tree, 'Model working')).toBe(false);
@@ -446,6 +509,29 @@ test('an answered card shows what was chosen and changes nothing', () => {
   expect(state('App')).toEqual({checked: true, disabled: true});
   expect(texts(tree)).toContain('the CLI');
   expect(has(tree, 'Send answers')).toBe(false);
+});
+
+test('an answered option with a comma in its name is that option, not Other', () => {
+  const ship: ChatQuestion = {question: 'Ship?', options: [{label: 'Yes, ship it'}, {label: 'Not yet'}]};
+  const many: ChatQuestion = {question: 'Which?', multiSelect: true, options: [{label: 'App'}, {label: 'App, the CLI'}, {label: 'Docs'}]};
+  const on = (q: ChatQuestion, given: string) => {
+    const tree = card({questions: [q], answered: {[q.question]: given}});
+    const marked = [...q.options.map(o => o.label), 'Other'].filter(l =>
+      tree.root.findAll(n => n.props.accessibilityLabel === l && (n.props.accessibilityState?.selected || n.props.accessibilityState?.checked)).length > 0,
+    );
+    return {marked, texts: texts(tree)};
+  };
+  expect(on(ship, 'Yes, ship it').marked).toEqual(['Yes, ship it']);
+  // Typed words that begin with an option's name are still typed words.
+  const typed = on(ship, 'Not yet, after lunch');
+  expect(typed.marked).toEqual(['Other']);
+  expect(typed.texts).toContain('Not yet, after lunch');
+  // Several: the longest name that fits, in the order tapped, then what was typed.
+  expect(on(many, 'Docs, App, the CLI').marked).toEqual(['App, the CLI', 'Docs']);
+  expect(on(many, 'App, Docs').marked).toEqual(['App', 'Docs']);
+  const both = on(many, 'App, the CLI, tests, and lint');
+  expect(both.marked).toEqual(['App, the CLI', 'Other']);
+  expect(both.texts).toContain('tests, and lint');
 });
 
 test('the questions are read from an AskUserQuestion step, and the answers become a message', () => {

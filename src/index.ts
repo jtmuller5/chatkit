@@ -12,6 +12,7 @@ export {Sheet, SheetHeading, SheetRow} from './Sheet';
 export {Markdown} from './Markdown';
 export {QuestionCard, answerText, questionsFrom} from './Question';
 export {StepActivity, StepGroupTile, StepPanel, StepSheet, StepTile, elapsedLabel, stepIcon, stepsMadeOf} from './Steps';
+export type {StepView} from './Steps';
 export {WorkingBorder} from './WorkingBorder';
 export {Layer, LayerHost} from './Layer';
 export {darkTheme, lightTheme, useChatTheme} from './theme';

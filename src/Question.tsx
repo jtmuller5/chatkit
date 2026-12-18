@@ -62,10 +62,8 @@ export function QuestionCard({
       {questions.map(q => {
         // An answer given before: the options it names are marked, the rest is Other's words.
         const given = answered?.[q.question];
-        const parts = given ? given.split(', ') : [];
-        const labels = q.options.map(o => o.label);
-        const givenOther = parts.filter(p => !labels.includes(p)).join(', ');
-        const isOn = (label: string) => (answered ? parts.includes(label) : (picked[q.question] ?? []).includes(label));
+        const {chosen, typed: givenOther} = readAnswer(q, given ?? '');
+        const isOn = (label: string) => (answered ? chosen.includes(label) : (picked[q.question] ?? []).includes(label));
         const otherShown = answered ? !!givenOther : !!otherOn[q.question];
         return (
           <View key={q.question} accessibilityRole={q.multiSelect ? undefined : 'radiogroup'}>
@@ -116,6 +114,28 @@ export function QuestionCard({
       )}
     </View>
   );
+}
+
+/**
+ * An answer as the card sent it, read back: the options it names, and the rest, which was
+ * typed under Other. Matched against the options rather than split at the commas: a label
+ * can hold one ("Yes, ship it" came back as Other, 2026-12-13). What was picked comes before
+ * what was typed, so the first words that are no option start the typed ones.
+ */
+export function readAnswer(q: ChatQuestion, given: string): {chosen: string[]; typed: string} {
+  const labels = q.options.map(o => o.label);
+  if (!q.multiSelect) return labels.includes(given) ? {chosen: [given], typed: ''} : {chosen: [], typed: given};
+  // Longest first, so "App, the CLI" is not taken for "App".
+  const byLength = [...labels].sort((a, b) => b.length - a.length);
+  const chosen: string[] = [];
+  let rest = given;
+  while (rest) {
+    const label = byLength.find(l => !chosen.includes(l) && (rest === l || rest.startsWith(`${l}, `)));
+    if (!label) break;
+    chosen.push(label);
+    rest = rest.slice(label.length + 2);
+  }
+  return {chosen, typed: rest};
 }
 
 /** One option: a round mark for one answer, a square one for several, and its words. */

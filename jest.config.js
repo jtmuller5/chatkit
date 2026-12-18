@@ -6,6 +6,6 @@ module.exports = {
   },
   // These ship untranspiled ES modules, so Babel must run over them too.
   transformIgnorePatterns: [
-    'node_modules/(?!((jest-)?react-native|@react-native(-community)?|react-native-markdown-display|react-native-svg|lucide-react-native)/)',
+    'node_modules/(?!((jest-)?react-native|@react-native(-community)?|@react-native-async-storage|react-native-markdown-display|react-native-svg|lucide-react-native)/)',
   ],
 };

@@ -1,5 +1,6 @@
-import React, {useEffect, useReducer, useState} from 'react';
+import React, {useEffect, useReducer, useRef, useState} from 'react';
 import {ActivityIndicator, Image, Pressable, ScrollView, Text, View} from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Brain,
   ChevronDown,
@@ -58,6 +59,29 @@ const ICONS: Record<string, LucideIcon> = {
 export const stepIcon = (name: string): LucideIcon => ICONS[name] ?? Wrench;
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/**
+ * HOW MUCH OF THE TRAIL SHOWS AT ONCE, the reader's choice, cycled from the panel's
+ * heading: `compact` is rows alone, `thoughts` opens every thought (a thought read in
+ * place is the point of the trail; a tool's input is not), `all` opens the tools too.
+ * The choice is remembered on the device, and a row opened or closed by hand stands until
+ * the view changes again.
+ */
+export type StepView = 'compact' | 'thoughts' | 'all';
+
+const STEP_VIEWS: StepView[] = ['compact', 'thoughts', 'all'];
+const VIEW_LABEL: Record<StepView, string> = {compact: 'Compact', thoughts: 'Thoughts', all: 'Everything'};
+const VIEW_KEY = 'chatkit.stepView';
+
+/** The view as it stands, shared by every panel in the session; the device remembers it
+ * between runs. */
+let rememberedView: StepView = 'compact';
+
+const isStepView = (v: string | null): v is StepView => v === 'compact' || v === 'thoughts' || v === 'all';
+
+/** What the view holds open for a step, before the reader's own taps. */
+const forcedByView = (view: StepView, step: ChatStep) =>
+  view === 'all' || (view === 'thoughts' && step.kind === 'thinking');
 
 /** "42s", "3m 5s", "1h 2m 3s". */
 export function elapsedLabel(seconds: number): string {
@@ -291,6 +315,29 @@ export function StepPanel({
   const [own] = useState(() => new Set<number>());
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const open = openSteps ?? own;
+  // Rows the reader shut while the view holds them open; a new view forgives them.
+  const [shut, setShut] = useState<Set<number>>(() => new Set());
+  const [view, setView] = useState<StepView>(rememberedView);
+  const touched = useRef(false);
+  useEffect(() => {
+    // What was chosen before, on this device: one read per panel, harmless twice.
+    AsyncStorage.getItem(VIEW_KEY)
+      .then(v => {
+        if (isStepView(v) && !touched.current) {
+          rememberedView = v;
+          setView(v);
+        }
+      })
+      .catch(() => {});
+  }, []);
+  const choose = (v: StepView) => {
+    touched.current = true;
+    rememberedView = v;
+    setView(v);
+    setShut(new Set());
+    AsyncStorage.setItem(VIEW_KEY, v).catch(() => {});
+  };
+  const isOpen = (s: ChatStep) => (shut.has(s.id) ? open.has(s.id) && !forcedByView(view, s) : forcedByView(view, s) || open.has(s.id));
   const running = steps.some(s => !s.done);
   const body = (
     <>
@@ -300,6 +347,14 @@ export function StepPanel({
         </Text>
         {running && <ActivityIndicator size="small" color={t.accent} style={{marginLeft: 10, transform: [{scale: 0.75}]}} />}
         <View style={{flex: 1}} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Steps view: ${VIEW_LABEL[view]}`}
+          hitSlop={8}
+          onPress={() => choose(STEP_VIEWS[(STEP_VIEWS.indexOf(view) + 1) % STEP_VIEWS.length])}
+          style={{paddingHorizontal: 8, paddingVertical: 6}}>
+          <Text style={{color: t.muted, fontSize: 12.5, fontWeight: '600'}}>{VIEW_LABEL[view]}</Text>
+        </Pressable>
         {!!onClose && (
           <Pressable accessibilityRole="button" accessibilityLabel="Close steps" hitSlop={8} onPress={onClose} style={{width: 36, height: 36, alignItems: 'center', justifyContent: 'center'}}>
             <X color={t.text} size={20} strokeWidth={2} />
@@ -310,10 +365,21 @@ export function StepPanel({
         <StepTile
           key={s.id}
           step={s}
-          open={open.has(s.id)}
+          open={isOpen(s)}
           onOpen={v => {
-            if (v) open.add(s.id);
-            else open.delete(s.id);
+            if (v) {
+              open.add(s.id);
+              if (shut.has(s.id))
+                setShut(prev => {
+                  const next = new Set(prev);
+                  next.delete(s.id);
+                  return next;
+                });
+            } else {
+              open.delete(s.id);
+              if (forcedByView(view, s))
+                setShut(prev => new Set(prev).add(s.id));
+            }
             redraw();
           }}
         />
