@@ -1,5 +1,5 @@
-import React, {useRef} from 'react';
-import {Image, Pressable, Text, View} from 'react-native';
+import React, {useEffect, useRef} from 'react';
+import {Animated, Easing, Image, Platform, Pressable, Text, View} from 'react-native';
 import {CircleAlert, FileText} from 'lucide-react-native';
 
 import {Markdown} from './Markdown';
@@ -33,6 +33,33 @@ export function MessageBubble({
   const mine = message.role === 'user';
   const unsent = message.sendError != null;
 
+  // An outgoing message's pictures grow in from the composer the moment it is sent:
+  // smaller, a little lower, faint, then themselves. It plays once per bubble; the
+  // copy the server echoes back arrives settled. On the Mac the driver runs in
+  // JavaScript, where the native one leaves nothing on screen (2026-12-03).
+  const arriving = mine && !!message.pending && !!message.images?.length;
+  const entrance = useRef(new Animated.Value(0)).current;
+  const played = useRef(false);
+  useEffect(() => {
+    if (!arriving || played.current) return;
+    played.current = true;
+    Animated.timing(entrance, {
+      toValue: 1,
+      duration: 260,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: Platform.OS !== 'macos',
+    }).start();
+  }, [arriving, entrance]);
+  const entranceStyle = arriving
+    ? {
+        opacity: entrance,
+        transform: [
+          {scale: entrance.interpolate({inputRange: [0, 1], outputRange: [0.5, 1]})},
+          {translateY: entrance.interpolate({inputRange: [0, 1], outputRange: [18, 0]})},
+        ],
+      }
+    : undefined;
+
   const held = () => {
     if (!onLongPress) return;
     const node = box.current;
@@ -41,13 +68,13 @@ export function MessageBubble({
   };
 
   const pictures = !!message.images?.length && (
-    <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: message.text ? 6 : 0, justifyContent: mine ? 'flex-end' : 'flex-start'}}>
+    <Animated.View style={[{flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: message.text ? 6 : 0, justifyContent: mine ? 'flex-end' : 'flex-start'}, entranceStyle]}>
       {message.images!.map((img, i) => (
         <Pressable key={`${img.uri}-${i}`} accessibilityLabel="Open the picture" onPress={() => services.openImage?.(img)} onLongPress={held}>
           <Image source={{uri: img.uri, headers: img.headers}} style={{width: 132, height: 132, borderRadius: 12, backgroundColor: t.surfaceHigh}} />
         </Pressable>
       ))}
-    </View>
+    </Animated.View>
   );
   const files = !!message.files?.length && (
     <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: message.text ? 6 : 0, justifyContent: mine ? 'flex-end' : 'flex-start'}}>
