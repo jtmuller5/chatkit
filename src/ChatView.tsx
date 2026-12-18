@@ -150,6 +150,13 @@ export function ChatView({
   // Scrolled up from the newest message: offer the way back down.
   const [away, setAway] = useState(false);
   const list = useRef<FlatList<ChatItem>>(null);
+  // At the newest message, more or less: the reader is glued to it while the
+  // conversation grows. The scroll holder above keeps a read-back still while a reply
+  // streams; this is for whole new rows, which it does not cover — the answer coming
+  // back as a message, the next question arriving, and the like. Without it the newest
+  // row is cut off by the composer until one scrolls by hand.
+  const atBottom = useRef(true);
+  const seenNewest = useRef('first');
 
   const data = useMemo(() => {
     const all: ChatItem[] = sent ? [...items, {kind: 'message', message: sent}] : [...items];
@@ -157,6 +164,16 @@ export function ChatView({
     return all.reverse();
   }, [items, sent, unsent]);
   const offered = useMemo(() => completions?.(draft) ?? [], [completions, draft]);
+
+  useEffect(() => {
+    const key = data[0] ? (data[0].kind === 'message' ? `m-${data[0].message.id}` : data[0].key) : '';
+    if (key === seenNewest.current) return;
+    const mounted = seenNewest.current !== 'first';
+    seenNewest.current = key;
+    // The list opens at the newest message by itself; from then on, a reader at the
+    // bottom is kept there when the newest row changes.
+    if (mounted && atBottom.current) list.current?.scrollToOffset({offset: 0, animated: false});
+  }, [data]);
 
   const draftSeen = useRef(onDraftChange);
   draftSeen.current = onDraftChange;
@@ -268,7 +285,10 @@ export function ChatView({
           data={data}
           inverted
           // Inverted: the newest message is at offset 0.
-          onScroll={e => setAway(e.nativeEvent.contentOffset.y > 320)}
+          onScroll={e => {
+            atBottom.current = e.nativeEvent.contentOffset.y < 48;
+            setAway(e.nativeEvent.contentOffset.y > 320);
+          }}
           scrollEventThrottle={64}
           keyExtractor={item => (item.kind === 'message' ? `m-${item.message.id}` : item.key)}
           keyboardShouldPersistTaps="handled"
