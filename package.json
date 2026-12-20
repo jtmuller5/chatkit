@@ -11,7 +11,8 @@
   "license": "MIT",
   "scripts": {
     "test": "jest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "bench": "jest --testRegex '__bench__/.*\\.bench\\.tsx$'"
   },
   "peerDependencies": {
     "@react-native-async-storage/async-storage": ">=1.0.0",
