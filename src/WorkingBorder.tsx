@@ -1,12 +1,13 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {AccessibilityInfo, View} from 'react-native';
+import {AccessibilityInfo, AppState, View} from 'react-native';
 import Svg, {Rect} from 'react-native-svg';
 
 import {useKit} from './theme';
 
-/** One trip round the outline, and how often the head is moved (about 30 a second). */
+/** One trip round the outline, and how often the head is moved (25 a second: smooth
+ * enough, and a lighter load on the thread that draws a streaming reply). */
 const LAP_MS = 2400;
-const FRAME_MS = 33;
+const FRAME_MS = 40;
 const STROKE = 2.5;
 /** The trail is a quarter of the outline, drawn as overlaid dashes that end at the same
  * head: where more of them overlap it is brighter, so the tail fades. */
@@ -39,13 +40,25 @@ export function WorkingBorder({active, radius = 24, children}: {active: boolean;
     };
   }, []);
 
+  // Not drawn while the app is in the background.
+  const [shown, setShown] = useState(AppState.currentState !== 'background');
   useEffect(() => {
-    if (!active || still) return;
-    began.current = Date.now();
-    setAt(0);
+    const sub = AppState.addEventListener('change', s => setShown(s === 'active'));
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    if (!active || still || !shown) return;
+    if (!began.current) began.current = Date.now();
     const timer = setInterval(() => setAt(((Date.now() - began.current) % LAP_MS) / LAP_MS), FRAME_MS);
     return () => clearInterval(timer);
-  }, [active, still]);
+  }, [active, still, shown]);
+  useEffect(() => {
+    if (!active) {
+      began.current = 0;
+      setAt(0);
+    }
+  }, [active]);
 
   const w = size ? size.w - STROKE : 0;
   const h = size ? size.h - STROKE : 0;

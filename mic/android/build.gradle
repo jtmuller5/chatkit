@@ -1,0 +1,27 @@
+// The microphone for chatkit's dictation. Java, so it needs no Kotlin plugin of its own.
+apply plugin: 'com.android.library'
+
+def rootExt(name, fallback) { rootProject.ext.has(name) ? rootProject.ext.get(name) : fallback }
+
+android {
+    namespace "com.chatkitmic"
+    compileSdkVersion rootExt('compileSdkVersion', 36)
+    defaultConfig {
+        minSdkVersion rootExt('minSdkVersion', 24)
+        targetSdkVersion rootExt('targetSdkVersion', 36)
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'com.facebook.react:react-android'
+    implementation 'androidx.core:core:1.13.1'
+}

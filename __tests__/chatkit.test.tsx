@@ -3,7 +3,7 @@ import {Text} from 'react-native';
 import {GitFork} from 'lucide-react-native';
 import {act, create, ReactTestRenderer} from 'react-test-renderer';
 
-import {answerText, Attachment, ChatMessage, ChatModel, ChatProvider, ChatQuestion, QuestionCard, questionsFrom, ChatServices, ChatStep, ChatView, elapsedLabel, messageContent, messageItems, modelMaker, modelName, parseStream, StepActivity, StepGroupTile, StepPanel, stepsMadeOf} from '../src';
+import {markdownBlocks, realtimeListen, ListenEvents, answerText, Attachment, ChatMessage, ChatModel, ChatProvider, ChatQuestion, QuestionCard, questionsFrom, ChatServices, ChatStep, ChatView, elapsedLabel, messageContent, messageItems, modelMaker, modelName, parseStream, StepActivity, StepGroupTile, StepPanel, stepsMadeOf} from '../src';
 
 const MODELS: ChatModel[] = [
   {id: 'role:smart', label: 'GLM · the smart role', short: 'GLM', group: 'Roles'},
@@ -24,6 +24,17 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
     },
   },
 }));
+// Every Markdown drawn is counted: typing must not draw the conversation again.
+let mockMarkdownRenders = 0;
+jest.mock('react-native-markdown-display', () => {
+  const actual = jest.requireActual('react-native-markdown-display');
+  const R = jest.requireActual('react');
+  const Counted = (props: object) => {
+    mockMarkdownRenders++;
+    return R.createElement(actual.default, props);
+  };
+  return {__esModule: true, ...actual, default: Counted};
+});
 const MESSAGES: ChatMessage[] = [
   {id: '1', role: 'user', text: 'What is p95?'},
   {id: '2', role: 'assistant', text: 'The value **95%** of samples fall under.', caption: 'Opus'},
@@ -665,4 +676,221 @@ test('tapping inline code opens its menu, and Copy code copies just the code', (
   act(() => code.props.onPress());
   act(() => byLabel(tree, 'Copy code').props.onPress());
   expect(copy).toHaveBeenCalledWith('npm run dev');
+});
+
+test('typing and dictating draw the composer, not the conversation', () => {
+  const {tree} = mount();
+  const before = mockMarkdownRenders;
+  expect(before).toBeGreaterThan(0);
+  for (const s of ['h', 'he', 'hel', 'hell', 'hello']) type(tree, s);
+  expect(mockMarkdownRenders).toBe(before);
+});
+
+test('a poll that hands over the same words in fresh objects redraws nothing', () => {
+  const SAME = {};
+  const {tree, onSend} = mount({}, SAME);
+  const before = mockMarkdownRenders;
+  act(() =>
+    tree.update(
+      <ChatProvider services={SAME}>
+        <ChatView items={messageItems(MESSAGES.map(m => ({...m})))} onSend={onSend} />
+      </ChatProvider>,
+    ),
+  );
+  expect(mockMarkdownRenders).toBe(before);
+  // A changed reply is drawn again.
+  act(() =>
+    tree.update(
+      <ChatProvider services={SAME}>
+        <ChatView items={messageItems([MESSAGES[0], {...MESSAGES[1], text: 'Changed'}])} onSend={onSend} />
+      </ChatProvider>,
+    ),
+  );
+  expect(mockMarkdownRenders).toBe(before + 1);
+});
+
+function fakeListen() {
+  const run: {heard?: ListenEvents; stop: jest.Mock} = {stop: jest.fn()};
+  const listen = jest.fn(async (heard: ListenEvents) => {
+    run.heard = heard;
+    return run.stop;
+  });
+  return {listen, run};
+}
+
+const box = (tree: ReactTestRenderer) => tree.root.findByProps({accessibilityLabel: 'Message'}).props.value;
+
+test('the mic is in the box only when the app lends listen', () => {
+  expect(has(mount().tree, 'Dictate')).toBe(false);
+  expect(has(mount({}, {listen: fakeListen().listen}).tree, 'Dictate')).toBe(true);
+});
+
+test('dictation: the sentence under way shows, finished ones are kept, and the mic stays on', async () => {
+  const {listen, run} = fakeListen();
+  const {tree} = mount({}, {listen});
+  type(tree, 'Note:');
+  await act(async () => byLabel(tree, 'Dictate').props.onPress());
+  expect(has(tree, 'Stop listening')).toBe(true);
+  act(() => run.heard!.partial('buy'));
+  expect(box(tree)).toBe('Note: buy');
+  act(() => run.heard!.partial('buy milk'));
+  expect(box(tree)).toBe('Note: buy milk');
+  act(() => run.heard!.final('Buy milk.'));
+  expect(box(tree)).toBe('Note: Buy milk.');
+  act(() => run.heard!.partial('and eggs'));
+  expect(box(tree)).toBe('Note: Buy milk. and eggs');
+  // Still listening: nothing on the page stops it but the mic or Send.
+  expect(has(tree, 'Stop listening')).toBe(true);
+  expect(run.stop).not.toHaveBeenCalled();
+});
+
+test('Send mid-sentence sends what was heard so far and stops the mic', async () => {
+  const {listen, run} = fakeListen();
+  const {tree, onSend} = mount({}, {listen});
+  await act(async () => byLabel(tree, 'Dictate').props.onPress());
+  act(() => run.heard!.final('First.'));
+  act(() => run.heard!.partial('second'));
+  await act(async () => byLabel(tree, 'Send').props.onPress());
+  expect(onSend).toHaveBeenCalledWith({text: 'First. second', attachments: []});
+  expect(run.stop).toHaveBeenCalled();
+  // Words that land after the send are not added to the empty box.
+  act(() => run.heard!.final('Second.'));
+  expect(box(tree)).toBe('');
+});
+
+test('typing after the words under way keeps both; a mic that will not open says why', async () => {
+  const {listen, run} = fakeListen();
+  const {tree} = mount({}, {listen});
+  await act(async () => byLabel(tree, 'Dictate').props.onPress());
+  act(() => run.heard!.partial('hello'));
+  type(tree, 'hello there');
+  expect(box(tree)).toBe('hello there');
+  // The final for the sentence typed over is dropped: the box has what was kept.
+  act(() => run.heard!.final('Hello.'));
+  expect(box(tree)).toBe('hello there');
+
+  const refused = jest.fn().mockRejectedValue(new Error('Microphone permission denied'));
+  const other = mount({}, {listen: refused}).tree;
+  await act(async () => byLabel(other, 'Dictate').props.onPress());
+  expect(texts(other)).toContain('Microphone permission denied');
+  expect(has(other, 'Dictate')).toBe(true);
+});
+
+test('realtimeListen speaks the transcriber protocol and keeps listening past a pause', async () => {
+  const sockets: any[] = [];
+  class FakeSocket {
+    sent: string[] = [];
+    onopen?: () => void;
+    onmessage?: (e: {data: string}) => void;
+    onerror?: () => void;
+    onclose?: () => void;
+    constructor(public url: string) {
+      sockets.push(this);
+    }
+    send(m: string) {
+      this.sent.push(m);
+    }
+    close() {}
+  }
+  (globalThis as any).WebSocket = FakeSocket;
+  let chunk: (b: string) => void = () => {};
+  const mic = {start: jest.fn(async (c: (b: string) => void) => void (chunk = c)), stop: jest.fn()};
+  const heard = {partial: jest.fn(), final: jest.fn(), ended: jest.fn()};
+  jest.useFakeTimers();
+  const stop = await realtimeListen({url: 'ws://asr/realtime', mic})(heard);
+  const ws = sockets[0];
+  chunk('AAA'); // before the socket opens: held
+  expect(ws.sent).toEqual([]);
+  ws.onopen();
+  expect(JSON.parse(ws.sent[0]).type).toBe('session.update');
+  expect(ws.sent[1]).toContain('"audio":"AAA"');
+  ws.onmessage({data: JSON.stringify({type: 'conversation.item.input_audio_transcription.text', text: 'hi 你好 there'})});
+  expect(heard.partial).toHaveBeenLastCalledWith('hi there');
+  ws.onmessage({data: JSON.stringify({type: 'conversation.item.input_audio_transcription.completed', text: 'Hi there.'})});
+  expect(heard.final).toHaveBeenCalledWith('Hi there.');
+  expect(heard.ended).not.toHaveBeenCalled();
+  stop();
+  expect(mic.stop).toHaveBeenCalled();
+  expect(ws.sent.at(-1)).toBe('{"type":"session.finish"}');
+  ws.onmessage({data: JSON.stringify({type: 'session.finished'})});
+  expect(heard.ended).toHaveBeenCalledWith(undefined);
+  jest.useRealTimers();
+});
+
+test('a tap while the mic opens cancels it, and the mic is stopped once it opens', async () => {
+  let open!: (stop: () => void) => void;
+  const stop = jest.fn();
+  let heard!: ListenEvents;
+  const listen = jest.fn((h: ListenEvents) => {
+    heard = h;
+    return new Promise<() => void>(r => (open = r));
+  });
+  const {tree} = mount({}, {listen});
+  act(() => {
+    byLabel(tree, 'Dictate').props.onPress();
+  });
+  expect(has(tree, 'Cancel dictation')).toBe(true);
+  act(() => byLabel(tree, 'Cancel dictation').props.onPress());
+  expect(has(tree, 'Dictate')).toBe(true);
+  await act(async () => open(stop));
+  expect(stop).toHaveBeenCalled();
+  expect(has(tree, 'Dictate')).toBe(true);
+  act(() => heard.final('Ignored.'));
+  expect(box(tree)).toBe('');
+});
+
+test('tapped off, the last sentence still lands; Send while it finishes sends it and no more', async () => {
+  const {listen, run} = fakeListen();
+  const {tree, onSend} = mount({}, {listen});
+  await act(async () => byLabel(tree, 'Dictate').props.onPress());
+  act(() => run.heard!.final('One.'));
+  act(() => run.heard!.final('Two.'));
+  expect(box(tree)).toBe('One. Two.');
+  act(() => run.heard!.partial('three'));
+  act(() => byLabel(tree, 'Stop listening').props.onPress());
+  expect(run.stop).toHaveBeenCalledTimes(1);
+  expect(has(tree, 'Finishing dictation')).toBe(true);
+  await act(async () => byLabel(tree, 'Send').props.onPress());
+  expect(onSend).toHaveBeenCalledWith({text: 'One. Two. three', attachments: []});
+  act(() => run.heard!.final('Three.'));
+  expect(box(tree)).toBe('');
+});
+
+test('a listen that ends keeps the words it heard but never finished, and says why it ended', async () => {
+  const {listen, run} = fakeListen();
+  const {tree} = mount({}, {listen});
+  await act(async () => byLabel(tree, 'Dictate').props.onPress());
+  act(() => run.heard!.partial('half a'));
+  act(() => run.heard!.ended('Lost the transcriber'));
+  expect(box(tree)).toBe('half a');
+  expect(texts(tree)).toContain('Lost the transcriber');
+  expect(has(tree, 'Dictate')).toBe(true);
+});
+
+test('a long reply is parsed in blocks: never inside a fence, a list or a continuation', () => {
+  const text = ['# Title', '', 'Para one.', '', '```', 'code', '', 'more code', '```', '', '- a', '', '- b', '', '  still b', '', 'Last.'].join('\n');
+  const blocks = markdownBlocks(text);
+  expect(blocks.join('\n')).toBe(text);
+  expect(blocks.some(b => b.includes('code\n\nmore code'))).toBe(true);
+  expect(blocks.some(b => b.includes('- a\n\n- b\n\n  still b'))).toBe(true);
+  expect(blocks[0]).toBe('# Title\n');
+  expect(blocks.at(-1)).toBe('Last.');
+});
+
+test('streaming a long reply parses only the block still growing', () => {
+  const SAME = {};
+  const long = Array.from({length: 12}, (_, i) => `Paragraph ${i} `.repeat(12)).join('\n\n');
+  const at = (text: string) => (
+    <ChatProvider services={SAME}>
+      <ChatView items={messageItems([{id: '9', role: 'assistant', text}])} onSend={() => {}} />
+    </ChatProvider>
+  );
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(at(long));
+  });
+  mounted.push(tree);
+  const before = mockMarkdownRenders;
+  act(() => tree.update(at(long + ' and more')));
+  expect(mockMarkdownRenders - before).toBe(1);
 });

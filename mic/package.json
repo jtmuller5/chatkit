@@ -1,0 +1,13 @@
+{
+  "name": "chatkit-mic",
+  "version": "1.0.0",
+  "description": "The microphone for chatkit's dictation on Android: 16 kHz PCM handed to JavaScript in 100 ms chunks. A native module, kept out of chatkit so chatkit builds everywhere.",
+  "main": "index.ts",
+  "types": "index.ts",
+  "files": ["index.ts", "android/build.gradle", "android/src", "README.md"],
+  "license": "MIT",
+  "peerDependencies": {
+    "chatkit": ">=0.10.0",
+    "react-native": ">=0.83.0"
+  }
+}

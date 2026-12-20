@@ -1,6 +1,6 @@
-import React, {useMemo, useState} from 'react';
-import {Platform, Text} from 'react-native';
-import MarkdownDisplay, {type ASTNode} from 'react-native-markdown-display';
+import React, {memo, useMemo, useState} from 'react';
+import {Platform, StyleSheet, Text} from 'react-native';
+import MarkdownDisplay, {MarkdownIt, type ASTNode, type RenderRules} from 'react-native-markdown-display';
 import {Copy, Share2} from 'lucide-react-native';
 
 import {Sheet, SheetRow} from './Sheet';
@@ -14,7 +14,7 @@ import {useChatTheme, useKit} from './theme';
  * the app lends it. [codeMenu] false leaves the code as plain text (the long-press menu's
  * copy of a message, which is under a menu already).
  */
-export function Markdown({text, small, codeMenu = true}: {text: string; small?: boolean; codeMenu?: boolean}) {
+export const Markdown = memo(function Markdown({text, small, codeMenu = true}: {text: string; small?: boolean; codeMenu?: boolean}) {
   const t = useChatTheme();
   const {services} = useKit();
   const [code, setCode] = useState<string | null>(null);
@@ -67,11 +67,14 @@ export function Markdown({text, small, codeMenu = true}: {text: string; small?: 
     setCode(null);
     if (fn && c !== null) fn(c);
   };
+  // Drawn once per text and style: opening the code menu does not parse it again.
+  const drawn = useMemo(() => {
+    const blocks = text.length > SPLIT_OVER ? markdownBlocks(text) : [text];
+    return blocks.map((b, i) => <Block key={i} text={b} style={style} rules={rules} />);
+  }, [text, style, rules]);
   return (
     <>
-      <MarkdownDisplay style={style} rules={rules}>
-        {text}
-      </MarkdownDisplay>
+      {drawn}
       {menu && (
         <Sheet open={code !== null} onClose={() => setCode(null)} title={code ?? undefined}>
           {!!services.copy && <SheetRow icon={Copy} label="Copy code" onPress={run(services.copy)} />}
@@ -80,6 +83,59 @@ export function Markdown({text, small, codeMenu = true}: {text: string; small?: 
       )}
     </>
   );
+});
+
+/** One block of a reply. A block whose words did not change is not parsed again. */
+const Block = memo(function Block({text, style, rules}: {text: string; style: StyleSheet.NamedStyles<any>; rules?: RenderRules}) {
+  return (
+    <MarkdownDisplay style={style} rules={rules} markdownit={PARSER} {...STABLE}>
+      {text}
+    </MarkdownDisplay>
+  );
+});
+
+/**
+ * A LONG REPLY IN BLOCKS (2026-12-20). The Markdown library parses the whole text on
+ * every change, so a streamed reply was parsed again in full for every piece that
+ * arrived. Split at blank lines into blocks, only the block still growing is parsed
+ * again. Never split inside a fence, before an indented line (a list item's or a
+ * paragraph's continuation), or before a list item (one list stays one list).
+ */
+const SPLIT_OVER = 1200;
+export function markdownBlocks(text: string): string[] {
+  const lines = text.split('\n');
+  const out: string[] = [];
+  let cur: string[] = [];
+  let fence: string | null = null;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (f) {
+      if (!fence) fence = f[1][0];
+      else if (f[1][0] === fence) fence = null;
+    }
+    cur.push(line);
+    if (fence || line.trim() !== '') continue;
+    let j = i + 1;
+    while (j < lines.length && lines[j].trim() === '') j++;
+    const next = lines[j];
+    if (next === undefined || /^\s/.test(next) || /^(\d+[.)]|[-*+])\s/.test(next)) continue;
+    if (cur.some(l => l.trim() !== '')) {
+      out.push(cur.join('\n'));
+      cur = [];
+    }
+  }
+  if (cur.length) out.push(cur.join('\n'));
+  return out;
 }
+
+// SHARED, NOT MADE PER MESSAGE (2026-12-20). The library's defaults for these are built
+// fresh on every render: a new Markdown parser, and a new list and element that make it
+// rebuild every style. Given once, a message's parser and styles are made once.
+const PARSER = MarkdownIt({typographer: true});
+const IMAGE_HANDLERS = ['data:image/png;base64', 'data:image/gif;base64', 'data:image/jpeg;base64', 'https://', 'http://'];
+const MORE = <Text key="dotdotdot">...</Text>;
+// Not in the library's typings, though it takes both.
+const STABLE = {allowedImageHandlers: IMAGE_HANDLERS, topLevelMaxExceededItem: MORE} as object;
 
 const MONO = Platform.select({ios: 'Menlo', macos: 'Menlo', default: 'monospace'});

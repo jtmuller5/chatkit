@@ -1,4 +1,4 @@
-import React, {useEffect, useRef} from 'react';
+import React, {memo, useEffect, useRef} from 'react';
 import {Animated, Easing, Image, Platform, Pressable, Text, View} from 'react-native';
 import {CircleAlert, FileText} from 'lucide-react-native';
 
@@ -17,7 +17,7 @@ export type Anchor = {x: number; y: number; width: number; height: number};
  * outlined in the error colour and marked "Not sent", with the reason and two ways out:
  * [onRetry] sends it again as it was, [onDiscard] drops it.
  */
-export function MessageBubble({
+export const MessageBubble = memo(function MessageBubble({
   message,
   onLongPress,
   onRetry,
@@ -152,4 +152,4 @@ export function MessageBubble({
       {caption}
     </View>
   );
-}
+});

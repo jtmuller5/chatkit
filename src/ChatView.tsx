@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useReducer, useRef, useState} from 'react';
+import React, {memo, useCallback, useEffect, useMemo, useReducer, useRef, useState} from 'react';
 import {ActivityIndicator, FlatList, Pressable, ScrollView, Text, View} from 'react-native';
 import {ArrowDown, GitFork, History} from 'lucide-react-native';
 
@@ -182,8 +182,8 @@ export function ChatView({
     draftSeen.current?.(draft);
   }, [chatKey, draft]);
 
-  const send = () => {
-    const text = draft.trim();
+  const send = (heard?: string) => {
+    const text = (heard ?? draft).trim();
     const attachments = staged;
     if (!text && !attachments.length) return;
     setDraft('');
@@ -239,6 +239,30 @@ export function ChatView({
     };
   };
 
+  // What the feed is handed stays the same object from render to render, so typing (and
+  // dictation) redraws the composer and not the conversation (2026-12-20).
+  const live = useRef({unsentActions, services});
+  live.current = {unsentActions, services};
+  // Resolved when tapped, not when drawn: a row kept from an earlier render still retries
+  // with the app's newest onSend.
+  const unsentFor = useCallback((m: ChatMessage) => {
+    if (m.sendError == null || !live.current.unsentActions(m).onRetry) return {};
+    return {onRetry: () => live.current.unsentActions(m).onRetry?.(), onDiscard: () => live.current.unsentActions(m).onDiscard?.()};
+  }, []);
+  const hold = useCallback((message: ChatMessage, anchor: Anchor) => {
+    live.current.services.haptic?.();
+    setHeld({message, anchor});
+  }, []);
+  const awayNow = useRef(false);
+  const scrolled = useCallback((y: number) => {
+    atBottom.current = y < 48;
+    const far = y > 320;
+    if (far !== awayNow.current) {
+      awayNow.current = far;
+      setAway(far);
+    }
+  }, []);
+
   const menu = useMemo(() => {
     if (!held) return {quick: [], actions: []};
     const base = builtInActions(held.message, services, setSelecting);
@@ -280,46 +304,14 @@ export function ChatView({
       {items.length === 0 && !busy && !sent && !unsent.length && empty ? (
         <View style={{flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24}}>{empty}</View>
       ) : (
-        <FlatList
-          ref={list}
+        <Feed
+          list={list}
           data={data}
-          inverted
-          // Inverted: the newest message is at offset 0.
-          onScroll={e => {
-            atBottom.current = e.nativeEvent.contentOffset.y < 48;
-            setAway(e.nativeEvent.contentOffset.y > 320);
-          }}
-          scrollEventThrottle={64}
-          keyExtractor={item => (item.kind === 'message' ? `m-${item.message.id}` : item.key)}
-          keyboardShouldPersistTaps="handled"
-          // READING BACK WHILE A REPLY STREAMS (2026-12-05: "when I try to scroll up
-          // when it's streaming it is jumpy"). The list is inverted, so a growing newest
-          // message pushed everything above it up the screen. Now the first visible message
-          // that is not the newest holds its place while the newest grows, and the list only
-          // follows the stream when it is already at the bottom (within 48 px).
-          maintainVisibleContentPosition={{minIndexForVisible: 1, autoscrollToTopThreshold: 48}}
-          // The feed has the composer tile's edges: the same 10 px gutter, and the rows
-          // add none of their own (2026-12-03).
-          contentContainerStyle={{paddingVertical: 10, paddingHorizontal: GUTTER}}
-          ListHeaderComponent={busy ? <Working label={working} /> : null}
-          renderItem={({item}) =>
-            item.kind === 'message' ? (
-              <MessageBubble
-                message={item.message}
-                {...unsentActions(item.message)}
-                onLongPress={
-                  item.message.pending || item.message.sendError != null
-                    ? undefined
-                    : (message, anchor) => {
-                        services.haptic?.();
-                        setHeld({message, anchor});
-                      }
-                }
-              />
-            ) : (
-              <>{item.render()}</>
-            )
-          }
+          busy={busy}
+          working={working}
+          onHold={hold}
+          unsentActions={unsentFor}
+          onScroll={scrolled}
         />
       )}
       <View style={{paddingHorizontal: GUTTER, paddingTop: 6, paddingBottom: insets.bottom + 8}}>
@@ -390,6 +382,101 @@ export function ChatView({
       </Sheet>
     </View>
   );
+}
+
+type FeedProps = {
+  list: React.RefObject<FlatList<ChatItem> | null>;
+  data: ChatItem[];
+  busy: boolean;
+  working?: string | React.ReactNode;
+  onHold: (message: ChatMessage, anchor: Anchor) => void;
+  unsentActions: (m: ChatMessage) => {onRetry?: () => void; onDiscard?: () => void};
+  onScroll: (y: number) => void;
+};
+
+const keyOf = (item: ChatItem) => (item.kind === 'message' ? `m-${item.message.id}` : item.key);
+
+/**
+ * THE CONVERSATION. Memoized, with every handler it is given kept stable, so nothing
+ * typed or dictated in the composer draws it again; and each message is memoized by
+ * what it shows (`MessageBubble`), so a poll that hands over fresh objects for the same
+ * words redraws only what changed.
+ */
+const Feed = memo(function Feed({list, data, busy, working, onHold, unsentActions, onScroll}: FeedProps) {
+  const renderItem = useCallback(
+    ({item}: {item: ChatItem}) =>
+      item.kind === 'message' ? (
+        <Row message={item.message} onHold={onHold} unsentActions={unsentActions} />
+      ) : (
+        <>{item.render()}</>
+      ),
+    [onHold, unsentActions],
+  );
+  return (
+    <FlatList
+      ref={list}
+      data={data}
+      inverted
+      // Inverted: the newest message is at offset 0.
+      onScroll={e => onScroll(e.nativeEvent.contentOffset.y)}
+      scrollEventThrottle={64}
+      keyExtractor={keyOf}
+      keyboardShouldPersistTaps="handled"
+      // READING BACK WHILE A REPLY STREAMS (2026-12-05: "when I try to scroll up
+      // when it's streaming it is jumpy"). The list is inverted, so a growing newest
+      // message pushed everything above it up the screen. Now the first visible message
+      // that is not the newest holds its place while the newest grows, and the list only
+      // follows the stream when it is already at the bottom (within 48 px).
+      maintainVisibleContentPosition={{minIndexForVisible: 1, autoscrollToTopThreshold: 48}}
+      // A long chat opens fast: the newest screenful first, the rest drawn in small
+      // batches as it is scrolled to, and rows far off screen let go (2026-12-20).
+      initialNumToRender={10}
+      maxToRenderPerBatch={8}
+      updateCellsBatchingPeriod={40}
+      windowSize={11}
+      // The feed has the composer tile's edges: the same 10 px gutter, and the rows
+      // add none of their own (2026-12-03).
+      contentContainerStyle={FEED_PAD}
+      ListHeaderComponent={busy ? <Working label={working} /> : null}
+      renderItem={renderItem}
+    />
+  );
+});
+
+const FEED_PAD = {paddingVertical: 10, paddingHorizontal: GUTTER};
+
+/** One message in the feed: held for the menu unless it is on its way or failed to send. */
+const Row = memo(function Row({message, onHold, unsentActions}: {message: ChatMessage; onHold: FeedProps['onHold']; unsentActions: FeedProps['unsentActions']}) {
+  const quiet = message.pending || message.sendError != null;
+  return <MessageBubble message={message} {...unsentActions(message)} onLongPress={quiet ? undefined : onHold} />;
+}, (a, b) => a.onHold === b.onHold && a.unsentActions === b.unsentActions && sameMessage(a.message, b.message));
+
+/** Two messages that draw the same: the same words, pictures, files and marks. */
+export function sameMessage(a: ChatMessage, b: ChatMessage): boolean {
+  if (a === b) return true;
+  return (
+    a.id === b.id &&
+    a.role === b.role &&
+    a.text === b.text &&
+    a.caption === b.caption &&
+    !!a.failed === !!b.failed &&
+    !!a.pending === !!b.pending &&
+    a.sendError === b.sendError &&
+    sameList(a.images, b.images, (x, y) => x.uri === y.uri && sameHeaders(x.headers, y.headers)) &&
+    sameList(a.files, b.files, (x, y) => x.name === y.name)
+  );
+}
+
+function sameHeaders(a?: Record<string, string>, b?: Record<string, string>) {
+  if (a === b) return true;
+  const x = Object.keys(a ?? {});
+  return x.length === Object.keys(b ?? {}).length && x.every(k => a![k] === b?.[k]);
+}
+
+function sameList<T>(a: T[] | undefined, b: T[] | undefined, eq: (x: T, y: T) => boolean) {
+  const x = a ?? [];
+  const y = b ?? [];
+  return x.length === y.length && x.every((v, i) => eq(v, y[i]));
 }
 
 /** A message as it looks before the server has it: what was typed, with what was staged. */

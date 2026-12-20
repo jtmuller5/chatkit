@@ -1,5 +1,7 @@
 export {ChatProvider} from './ChatProvider';
-export {ChatView, messageItems} from './ChatView';
+export {ChatView, messageItems, sameMessage} from './ChatView';
+export {cleanHeard, realtimeListen} from './listen';
+export type {Microphone, RealtimeOptions} from './listen';
 export type {ChatViewProps} from './ChatView';
 export {Composer} from './Composer';
 export {MessageBubble} from './MessageBubble';
@@ -9,7 +11,7 @@ export {effortName, ModelPicker, modelName} from './ModelPicker';
 export {ModelLogo, modelMaker} from './ModelLogo';
 export type {Maker} from './logos';
 export {Sheet, SheetHeading, SheetRow} from './Sheet';
-export {Markdown} from './Markdown';
+export {Markdown, markdownBlocks} from './Markdown';
 export {QuestionCard, answerText, questionsFrom} from './Question';
 export {StepActivity, StepGroupTile, StepPanel, StepSheet, StepTile, elapsedLabel, stepIcon, stepsMadeOf} from './Steps';
 export type {StepView} from './Steps';
@@ -21,4 +23,4 @@ export {gateway, messageContent, parseStream, readAttachment, useGatewayChat} fr
 export type {AttachmentReader, GatewayEvent, GatewayMessage, GatewayPart} from './gateway';
 export {loadModelRows, modelsFromRows, PROVIDER_GROUPS, useModelList} from './modelList';
 export type {GatewayModel} from './modelList';
-export type {Attachment, Branched, ChatEffort, ChatImage, ChatItem, ChatMessage, ChatModel, ChatQuestion, ChatServices, ChatStep, Completion, MessageAction, QuestionAnswers} from './types';
+export type {Attachment, Branched, ChatEffort, ChatImage, ChatItem, ChatMessage, ChatModel, ChatQuestion, ChatServices, ChatStep, Completion, ListenEvents, MessageAction, QuestionAnswers} from './types';

@@ -120,6 +120,21 @@ export type ChatServices = {
    * once it is shown; `add` stages what arrived; the return value stops listening.
    */
   receiveContent?: (input: unknown, add: (attachments: Attachment[]) => void) => () => void;
+  /**
+   * DICTATION: the mic in the text box. Start listening and report the words as they
+   * come: [heard.partial] is the sentence under way (each one replaces the last), and
+   * [heard.final] a finished sentence to keep. [heard.ended] says the listen is over,
+   * with why when it failed. Resolves to a stop function once the mic is open; throw
+   * (or reject) when it cannot open. `realtimeListen` makes one from a microphone and
+   * a realtime transcriber; `chatkit-mic` lends the microphone on Android.
+   */
+  listen?: (heard: ListenEvents) => Promise<() => void>;
+};
+
+export type ListenEvents = {
+  partial: (text: string) => void;
+  final: (text: string) => void;
+  ended: (error?: string) => void;
 };
 
 /**

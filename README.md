@@ -107,6 +107,44 @@ handler can return `{draft, attachments}` to put in the box, and a rewind that r
 nothing puts the message's own words there. A handler that throws shows "Could not
 rewind this chat: …" above the box. The server does the cutting; the chat only asks.
 
+### The mic in the box: `services.listen`, `realtimeListen`, `chatkit-mic`
+
+Lend `listen` and a mic sits inside the text box. A tap starts it; the sentence under way
+shows in the box as it is heard, and each finished sentence is kept. It listens until it
+is tapped again or the message is sent, whatever else happens: scrolling the chat, the
+keyboard closing, a long-press menu. Send sends what was heard so far. Tapped off, it
+finishes the last sentence (a few seconds at most) before it stops; going to the
+background stops it the same way.
+
+```ts
+import {micListen} from 'chatkit-mic';          // the microphone, Android only
+services.listen = micListen('ws://host:port/realtime');
+```
+
+`realtimeListen({url, mic})` is the general form: any `Microphone` (16 kHz mono PCM as
+base64 chunks) streamed to a transcriber speaking OpenAI's realtime transcription events
+(`session.update`, `input_audio_buffer.append`, partial `...transcription.text`, final
+`...transcription.completed`, `session.finish`). It does not stop at a pause.
+
+`chatkit-mic` (in `mic/`) is the one native piece, kept out of chatkit so chatkit still
+builds everywhere: a Java module recording with `AudioRecord`, the permission asked on
+first use. Where it is missing (the Mac, iOS) `micListen` is undefined and there is no mic.
+
+### What keeps it fast (0.10.0)
+
+- Typing and dictating redraw the composer only: the conversation (`Feed`) is memoized,
+  and every handler it gets is stable.
+- A message is redrawn only when what it shows changes (`sameMessage`), so an app that
+  polls and hands over fresh objects for the same words costs nothing.
+- Markdown gets one shared parser and stable props: the library otherwise builds a parser
+  and rebuilds every style on each render. A long reply is drawn in blocks
+  (`markdownBlocks`), so a streamed reply parses only the block still growing.
+- The list draws the newest screenful first and the rest in small batches.
+- The working border moves 25 times a second, and not at all in the background.
+
+Pass `ChatProvider` the same `theme` and `services` objects from render to render: a new
+one redraws every message.
+
 ### While typing: `completions`, `onDraftChange`
 
 `completions(draft)` returns what to offer. A completion with no `at` replaces the whole
@@ -146,7 +184,8 @@ scripts/install-into.sh ~/projects/loopland/app ~/projects/party/app
 
 The app keeps a tarball in its own `vendor/` folder (not a link here, not a git address),
 so it builds anywhere its repo is copied to and stays on the version it was tested with.
-An app's Jest config needs `chatkit` in `transformIgnorePatterns`.
+An app's Jest config needs `chatkit(-mic)?` in `transformIgnorePatterns`. The script
+installs both packages.
 
 ## Rules
 
@@ -160,4 +199,5 @@ An app's Jest config needs `chatkit` in `transformIgnorePatterns`.
 
 ## Who uses it
 
-Loopland and Party (2026-12-03). Next: Gus, remade in React Native around it, then Muller.
+Party, Gus and Muller (each with the mic since 0.10.0); Loopland, retired into Party,
+stays on 0.9.7.
