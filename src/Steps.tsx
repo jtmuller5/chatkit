@@ -1,4 +1,4 @@
-import React, {useEffect, useReducer, useRef, useState} from 'react';
+import React, {memo, useCallback, useEffect, useReducer, useRef, useState} from 'react';
 import {ActivityIndicator, Image, Pressable, ScrollView, Text, View} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
@@ -127,7 +127,7 @@ function Elapsed({from, to, running}: {from: number; to?: number; running: boole
  * One turn's whole trail behind a single row: "12 steps · Bash ×6 · Edit ×3", how long
  * it took, and a spinner while it runs. [selected] marks the group the side panel shows.
  */
-export function StepGroupTile({
+const TileRow = memo(function TileRow({
   steps,
   running,
   endedAt,
@@ -165,6 +165,40 @@ export function StepGroupTile({
       <ChevronRight color={t.muted} size={18} strokeWidth={2} />
     </Pressable>
   );
+}, sameTile);
+
+/**
+ * The row draws the same unless its steps or its state changed: an app that polls hands
+ * over fresh arrays (and a fresh [onPress]) every few seconds, and each would redraw every
+ * turn in view. The newest [onPress] is the one a tap uses.
+ */
+function sameTile(a: TileProps, b: TileProps) {
+  if (a.running !== b.running || a.endedAt !== b.endedAt || a.selected !== b.selected) return false;
+  if (a.steps.length !== b.steps.length) return false;
+  for (let i = 0; i < a.steps.length; i++) {
+    const x = a.steps[i];
+    const y = b.steps[i];
+    if (x !== y && (x.id !== y.id || x.done !== y.done || x.error !== y.error || x.kind !== y.kind || x.name !== y.name || x.at !== y.at)) return false;
+  }
+  return true;
+}
+
+type TileProps = {steps: ChatStep[]; running?: boolean; endedAt?: number; selected?: boolean; onPress: () => void};
+
+/**
+ * ONE ROW FOR A TURN'S STEPS: how many, what of, how long. Drawn again only when its steps
+ * or its state change (`sameTile`); a tap always runs the newest [onPress].
+ */
+export function StepGroupTile(props: TileProps & {
+  /** Left out, it runs while any of its steps is unfinished. */
+  running?: boolean;
+  /** When the turn's reply landed, in unix seconds. */
+  endedAt?: number;
+}) {
+  const latest = useRef(props.onPress);
+  latest.current = props.onPress;
+  const press = useCallback(() => latest.current(), []);
+  return <TileRow {...props} onPress={press} />;
 }
 
 /**
