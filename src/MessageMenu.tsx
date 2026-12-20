@@ -97,7 +97,7 @@ export function MessageMenu({
           </View>
           {/* The card is a View around the list: a ScrollView clips its own shadow. */}
           <View style={[card, {borderRadius: 20, marginTop: GAP, minWidth: 220, maxWidth: '100%'}]}>
-            <ScrollView style={{maxHeight: menu, flexGrow: 0}} contentContainerStyle={{paddingVertical: 8}} scrollEnabled={menu < fullMenu} bounces={false}>
+            <ScrollView style={{maxHeight: menu, flexGrow: 0, borderRadius: 20, overflow: 'hidden'}} contentContainerStyle={{paddingVertical: 8}} scrollEnabled={menu < fullMenu} bounces={false}>
             {actions.map(a => (
               <Pressable key={a.label} accessibilityRole="button" accessibilityLabel={a.label} onPress={() => run(a)} style={({pressed}) => ({height: ROW, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, backgroundColor: pressed ? t.line : 'transparent'})}>
                 <a.icon color={a.danger ? t.error : t.text} size={21} strokeWidth={2} />

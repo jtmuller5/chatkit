@@ -217,7 +217,10 @@ export function useGatewayChat({baseUrl, app, model, system, read = readAttachme
       const paint = (patch: Partial<ChatMessage>) => {
         const now = {...reply, text: said, ...patch};
         const at = log.current.findIndex(m => m.id === reply.id);
-        show(at < 0 ? [...log.current, now] : log.current.map((m, i) => (i === at ? now : m)));
+        if (at >= 0) return show(log.current.map((m, i) => (i === at ? now : m)));
+        // The reply's first words: it goes right under its own message, above any sent since.
+        const mi = log.current.findIndex(m => m.id === mine.id);
+        show(mi < 0 ? [...log.current, now] : [...log.current.slice(0, mi + 1), now, ...log.current.slice(mi + 1)]);
       };
       // A message sent while a reply streams waits for it, so the model sees that reply
       // whole, then answers this one.
