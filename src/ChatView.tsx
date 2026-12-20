@@ -177,10 +177,27 @@ export function ChatView({
 
   const draftSeen = useRef(onDraftChange);
   draftSeen.current = onDraftChange;
+  // The draft the app was last told, so it hears each one once.
+  const told = useRef<string | null>(null);
+  const tell = (text: string) => {
+    if (told.current === text) return;
+    told.current = text;
+    draftSeen.current?.(text);
+  };
   useEffect(() => {
     if (chatKey) DRAFTS.set(chatKey, draft);
-    draftSeen.current?.(draft);
-  }, [chatKey, draft]);
+    tell(draft);
+  }, [chatKey, draft]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Said at once, not only by the effect: a dictated sentence kept as the page closes
+  // lands after the last render.
+  const keyNow = useRef(chatKey);
+  keyNow.current = chatKey;
+  const typed = useCallback((text: string) => {
+    setDraft(text);
+    if (keyNow.current) DRAFTS.set(keyNow.current, text);
+    tell(text);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const send = (heard?: string) => {
     const text = (heard ?? draft).trim();
@@ -372,7 +389,7 @@ export function ChatView({
         {!!line && <NoticeLine text={line} />}
         <Composer
           value={draft}
-          onChangeText={setDraft}
+          onChangeText={typed}
           attachments={staged}
           onAttachments={setStaged}
           busy={busy}

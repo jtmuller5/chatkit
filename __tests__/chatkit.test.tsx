@@ -979,3 +979,15 @@ test('a single-answer question sends once, however fast it is tapped', () => {
   act(() => a.props.onPress());
   expect(onAnswer).toHaveBeenCalledTimes(1);
 });
+
+test('leaving the page mid-sentence keeps the sentence in the draft', async () => {
+  const {listen, run} = fakeListen();
+  const seen: string[] = [];
+  const {tree} = mount({onDraftChange: d => seen.push(d)}, {listen});
+  await act(async () => byLabel(tree, 'Dictate').props.onPress());
+  act(() => run.heard!.final('First.'));
+  act(() => run.heard!.partial('and then'));
+  act(() => tree.unmount());
+  expect(seen[seen.length - 1]).toBe('First. and then');
+  expect(run.stop).toHaveBeenCalled();
+});

@@ -266,7 +266,14 @@ function useDictation(value: string, onChange: (text: string) => void) {
     setPhase('idle');
   };
 
-  useEffect(() => drop, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Leaving the page keeps the sentence under way in the draft, as tapping off would.
+  useEffect(
+    () => () => {
+      if (current.current && said.current && !skip.current) commit(join(draft.current, said.current));
+      drop();
+    },
+    [], // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   // The app going to the background ends the listen, keeping what was said: Android gives
   // a backgrounded app silence, not the microphone.
