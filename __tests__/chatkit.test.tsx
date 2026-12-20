@@ -3,7 +3,7 @@ import {Text} from 'react-native';
 import {GitFork} from 'lucide-react-native';
 import {act, create, ReactTestRenderer} from 'react-test-renderer';
 
-import {markdownBlocks, realtimeListen, ListenEvents, answerText, Attachment, ChatMessage, ChatModel, ChatProvider, ChatQuestion, QuestionCard, questionsFrom, ChatServices, ChatStep, ChatView, elapsedLabel, messageContent, messageItems, modelMaker, modelName, parseStream, StepActivity, StepGroupTile, StepPanel, stepsMadeOf} from '../src';
+import {useGatewayChat, markdownBlocks, realtimeListen, ListenEvents, answerText, Attachment, ChatMessage, ChatModel, ChatProvider, ChatQuestion, QuestionCard, questionsFrom, ChatServices, ChatStep, ChatView, elapsedLabel, messageContent, messageItems, modelMaker, modelName, parseStream, StepActivity, StepGroupTile, StepPanel, stepsMadeOf} from '../src';
 
 const MODELS: ChatModel[] = [
   {id: 'role:smart', label: 'GLM · the smart role', short: 'GLM', group: 'Roles'},
@@ -990,4 +990,62 @@ test('leaving the page mid-sentence keeps the sentence in the draft', async () =
   act(() => tree.unmount());
   expect(seen[seen.length - 1]).toBe('First. and then');
   expect(run.stop).toHaveBeenCalled();
+});
+
+test('a message sent while a reply streams waits for it, and each reply sits under its own message', async () => {
+  const xhrs: any[] = [];
+  (globalThis as any).XMLHttpRequest = class {
+    status = 200;
+    responseText = '';
+    onprogress?: () => void;
+    onload?: () => void;
+    onerror?: () => void;
+    onabort?: () => void;
+    body = '';
+    open() {}
+    setRequestHeader() {}
+    send(b: string) {
+      this.body = b;
+      xhrs.push(this);
+    }
+    abort() {
+      this.onabort?.();
+    }
+  };
+  (globalThis as any).fetch = jest.fn(() => Promise.reject(new Error('offline')));
+  const chunk = (t: string) => `data: ${JSON.stringify({choices: [{delta: {content: t}}]})}\n\n`;
+  let hook!: ReturnType<typeof useGatewayChat>;
+  function Probe() {
+    hook = useGatewayChat({baseUrl: 'http://gw', app: 'test', model: 'm'});
+    return null;
+  }
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = create(<Probe />);
+  });
+  mounted.push(tree);
+  await act(async () => {
+    await hook.send({text: 'A'});
+    await hook.send({text: 'B'});
+  });
+  // B waits: only A has gone, and nothing has come back yet.
+  expect(xhrs).toHaveLength(1);
+  await act(async () => {
+    xhrs[0].responseText = chunk('reply A') + 'data: [DONE]\n\n';
+    xhrs[0].onload();
+    await Promise.resolve();
+  });
+  await act(async () => {
+    await new Promise<void>(r => setTimeout(r, 0));
+  });
+  expect(xhrs).toHaveLength(2);
+  const asked = JSON.parse(xhrs[1].body).messages.map((m: any) => m.content);
+  expect(asked).toEqual(['A', 'reply A', 'B']);
+  await act(async () => {
+    xhrs[1].responseText = chunk('reply B') + 'data: [DONE]\n\n';
+    xhrs[1].onload();
+    await new Promise<void>(r => setTimeout(r, 0));
+  });
+  expect(hook.messages.map(m => m.text)).toEqual(['A', 'reply A', 'B', 'reply B']);
+  expect(hook.busy).toBe(false);
 });

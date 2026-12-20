@@ -159,6 +159,8 @@ export function gateway(baseUrl: string, app: string) {
  * A CONVERSATION WITH ANY MODEL, kept on this screen: for an app that just wants to talk
  * to a model, with no server of its own in between. Gives what `ChatView` takes.
  */
+let sends = 0;
+
 export function useGatewayChat({baseUrl, app, model, system, read = readAttachment}: {
   baseUrl: string;
   app: string;
@@ -195,7 +197,8 @@ export function useGatewayChat({baseUrl, app, model, system, read = readAttachme
 
   const send = useCallback(
     async ({text, attachments = []}: {text: string; attachments?: Attachment[]}) => {
-      const stamp = Date.now();
+      // Unique even for two sends in one millisecond (a queued message).
+      const stamp = `${Date.now()}-${++sends}`;
       // Read before anything is shown: a file that can't be read throws, and ChatView
       // puts the words and the attachments back in the box with why.
       const content = await messageContent(text, attachments, read);
