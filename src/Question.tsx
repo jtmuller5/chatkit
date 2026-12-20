@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {Pressable, Text, TextInput, View} from 'react-native';
 import {Check} from 'lucide-react-native';
 
@@ -40,11 +40,19 @@ export function QuestionCard({
   };
   const quick = questions.length === 1 && !questions[0].multiSelect;
   const ready = questions.every(q => answerOf(q));
-  const send = () => onAnswer?.(Object.fromEntries(questions.map(q => [q.question, answerOf(q)])));
+  // A second tap while the answer is on its way sends nothing; if it never lands (the
+  // app shows why), the card takes taps again after a moment.
+  const sending = useRef(0);
+  const once = (answers: QuestionAnswers) => {
+    if (Date.now() - sending.current < 3000) return;
+    sending.current = Date.now();
+    onAnswer?.(answers);
+  };
+  const send = () => once(Object.fromEntries(questions.map(q => [q.question, answerOf(q)])));
 
   const pick = (q: ChatQuestion, label: string) => {
     if (locked) return;
-    if (quick) return onAnswer!({[q.question]: label});
+    if (quick) return once({[q.question]: label});
     const now = picked[q.question] ?? [];
     const next = q.multiSelect ? (now.includes(label) ? now.filter(x => x !== label) : [...now, label]) : [label];
     setPicked({...picked, [q.question]: next});

@@ -99,7 +99,7 @@ export const Composer = memo(function Composer({
   const files = attachments.filter(a => a.kind === 'file');
   const empty = !shown.trim() && attachments.length === 0;
   const stop = busy && empty && !!onStop;
-  const hint = dictation.phase === 'on' ? 'Listening…' : attachments.length ? 'Add a question (optional)' : busy ? 'Queue a message…' : placeholder;
+  const hint = dictation.phase === 'on' ? 'Listening…' : attachments.length ? 'Add a question' : busy ? 'Queue a message…' : placeholder;
   const sendNow = () => {
     const text = dictation.stop();
     onSend(text);
@@ -402,7 +402,7 @@ function MicButton({phase, onPress}: {phase: Phase; onPress: () => void}) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={on ? 'Stop listening' : phase === 'starting' ? 'Cancel dictation' : phase === 'finishing' ? 'Finishing dictation' : 'Dictate'}
-      accessibilityState={{selected: on, busy: starting}}
+      accessibilityState={{checked: on, busy: starting, disabled: phase === 'finishing'}}
       hitSlop={6}
       onPress={onPress}
       style={{marginLeft: 4, marginBottom: -2}}>

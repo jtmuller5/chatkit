@@ -139,7 +139,7 @@ test('attachments are staged, shown, removable, and sent', async () => {
   act(() => byLabel(tree, 'Attach').props.onPress());
   await act(async () => byLabel(tree, 'Choose files').props.onPress());
   expect(texts(tree)).toContain('notes.pdf');
-  expect(tree.root.findByProps({accessibilityLabel: 'Message'}).props.placeholder).toBe('Add a question (optional)');
+  expect(tree.root.findByProps({accessibilityLabel: 'Message'}).props.placeholder).toBe('Add a question');
   act(() => byLabel(tree, 'Remove a.jpg').props.onPress());
   await act(async () => byLabel(tree, 'Send').props.onPress()); // a file alone can be sent
   expect(onSend).toHaveBeenCalledWith({text: '', attachments: [doc]});
@@ -941,4 +941,41 @@ test('a listen stops only its own recording, once, even when it ends late', asyn
   expect(offs[1]).not.toHaveBeenCalled();
   expect(mic.stop).not.toHaveBeenCalled();
   jest.useRealTimers();
+});
+
+test('the menu copies a reply as it is now, not as it was when held', () => {
+  const copy = jest.fn();
+  const {tree} = mount({}, {copy});
+  const reply = tree.root.findAll(n => n.props.accessibilityHint === 'Hold for actions' && typeof n.props.onLongPress === 'function');
+  act(() => reply[0].props.onLongPress());
+  // The reply streams on while the menu is open.
+  act(() =>
+    tree.update(
+      <ChatProvider services={{copy}}>
+        <ChatView items={messageItems([MESSAGES[0], {...MESSAGES[1], text: 'The value 95% of samples fall under, and more.'}])} onSend={() => {}} />
+      </ChatProvider>,
+    ),
+  );
+  jest.useFakeTimers();
+  act(() => tree.root.findAll(n => n.props.accessibilityLabel === 'Copy' && n.props.onPress)[0].props.onPress());
+  act(() => jest.runAllTimers());
+  jest.useRealTimers();
+  expect(copy).toHaveBeenCalledWith('The value 95% of samples fall under, and more.');
+});
+
+test('a single-answer question sends once, however fast it is tapped', () => {
+  const onAnswer = jest.fn();
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(
+      <ChatProvider services={{}}>
+        <QuestionCard questions={[{question: 'Which?', options: [{label: 'A'}, {label: 'B'}]} as ChatQuestion]} onAnswer={onAnswer} />
+      </ChatProvider>,
+    );
+  });
+  mounted.push(tree);
+  const a = tree.root.findAll(n => n.props.accessibilityLabel === 'A' && typeof n.props.onPress === 'function')[0];
+  act(() => a.props.onPress());
+  act(() => a.props.onPress());
+  expect(onAnswer).toHaveBeenCalledTimes(1);
 });

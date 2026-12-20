@@ -1,5 +1,5 @@
 import React from 'react';
-import {Pressable, Text, useWindowDimensions, View} from 'react-native';
+import {Pressable, ScrollView, Text, useWindowDimensions, View} from 'react-native';
 import {Copy, Share2, TextSelect} from 'lucide-react-native';
 
 import {Layer} from './Layer';
@@ -39,8 +39,13 @@ export function MessageMenu({
   const {width: W, height: H} = useWindowDimensions();
   if (!message || !anchor) return null;
   const mine = message.role === 'user';
-  const snippet = Math.min(Math.max(anchor.height, 44), SNIPPET_MAX);
-  const menu = actions.length * ROW + 16;
+  // On a short screen (a folded phone, landscape) the snippet gives way first, then the
+  // actions scroll, so the whole menu always fits between the insets.
+  const room = H - insets.top - insets.bottom - 16 - (quick.length ? PILL + GAP : 0) - GAP;
+  const fullMenu = actions.length * ROW + 16;
+  const snippetMax = Math.max(44, Math.min(SNIPPET_MAX, room - fullMenu));
+  const snippet = Math.min(Math.max(anchor.height, 44), snippetMax);
+  const menu = Math.min(fullMenu, Math.max(ROW + 16, room - snippet));
   const total = (quick.length ? PILL + GAP : 0) + snippet + GAP + menu;
   const highest = insets.top + 8;
   const lowest = H - insets.bottom - 8 - total;
@@ -80,7 +85,7 @@ export function MessageMenu({
               // A reply keeps the width it had on the page; left to shrink, its Markdown
               // wraps into a narrow column.
               alignSelf: mine ? undefined : 'stretch',
-              maxHeight: SNIPPET_MAX,
+              maxHeight: snippetMax,
               overflow: 'hidden',
               backgroundColor: mine ? t.bubbleMine : t.surface,
               borderRadius: 16,
@@ -90,7 +95,11 @@ export function MessageMenu({
             }}>
             {mine ? <Text style={{color: t.text, fontSize: 16, lineHeight: 22}}>{message.text}</Text> : <Markdown text={clip(message.text)} small codeMenu={false} />}
           </View>
-          <View style={[card, {borderRadius: 20, paddingVertical: 8, marginTop: GAP, minWidth: 220, maxWidth: '100%'}]}>
+          <ScrollView
+            style={[card, {borderRadius: 20, marginTop: GAP, minWidth: 220, maxWidth: '100%', maxHeight: menu, flexGrow: 0}]}
+            contentContainerStyle={{paddingVertical: 8}}
+            scrollEnabled={menu < fullMenu}
+            bounces={false}>
             {actions.map(a => (
               <Pressable key={a.label} accessibilityRole="button" accessibilityLabel={a.label} onPress={() => run(a)} style={({pressed}) => ({height: ROW, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, backgroundColor: pressed ? t.line : 'transparent'})}>
                 <a.icon color={a.danger ? t.error : t.text} size={21} strokeWidth={2} />
@@ -99,7 +108,7 @@ export function MessageMenu({
                 </Text>
               </Pressable>
             ))}
-          </View>
+          </ScrollView>
         </View>
       </View>
     </Layer>

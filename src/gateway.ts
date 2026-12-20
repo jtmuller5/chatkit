@@ -170,7 +170,7 @@ export function useGatewayChat({baseUrl, app, model, system, read = readAttachme
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
   const [models, setModels] = useState<ChatModel[]>([]);
-  const running = useRef<{stop: () => void} | null>(null);
+  const runs = useRef(new Set<{stop: () => void; done: Promise<unknown>}>());
   const log = useRef<ChatMessage[]>([]);
   // What each of my messages was sent as, pictures and files included, so a later turn
   // sends the same conversation without reading them again.
@@ -184,7 +184,7 @@ export function useGatewayChat({baseUrl, app, model, system, read = readAttachme
       .catch(() => {});
     return () => {
       live = false;
-      running.current?.stop();
+      runs.current.forEach(r => r.stop());
     };
   }, [baseUrl, app]);
 
@@ -212,7 +212,13 @@ export function useGatewayChat({baseUrl, app, model, system, read = readAttachme
       show(before);
       setBusy(true);
       let said = '';
-      const paint = (patch: Partial<ChatMessage>) => show([...before, {...reply, text: said, ...patch}]);
+      // The reply is patched where it is in the conversation as it is now, so a message
+      // queued while this one streams (and its own reply) stays.
+      const paint = (patch: Partial<ChatMessage>) => {
+        const now = {...reply, text: said, ...patch};
+        const at = log.current.findIndex(m => m.id === reply.id);
+        show(at < 0 ? [...log.current, now] : log.current.map((m, i) => (i === at ? now : m)));
+      };
       const run = gateway(baseUrl, app).chat(
         {
           model,
@@ -230,14 +236,17 @@ export function useGatewayChat({baseUrl, app, model, system, read = readAttachme
           paint({});
         },
       );
-      running.current = run;
-      await run.done;
-      running.current = null;
-      setBusy(false);
+      runs.current.add(run);
+      // Sent once it shows: the reply streams in on its own, so the composer does not hold
+      // a pending copy of the message for the whole reply.
+      void run.done.finally(() => {
+        runs.current.delete(run);
+        setBusy(runs.current.size > 0);
+      });
     },
     [baseUrl, app, model, system, read],
   );
 
-  const stop = useCallback(() => running.current?.stop(), []);
+  const stop = useCallback(() => runs.current.forEach(r => r.stop()), []);
   return {messages, busy, models, send, stop};
 }

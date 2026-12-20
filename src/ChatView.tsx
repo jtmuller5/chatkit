@@ -263,10 +263,17 @@ export function ChatView({
     }
   }, []);
 
+  // The held message as it is now: a reply still streaming is copied whole, not as it
+  // was at the press.
+  const heldNow = useMemo(() => {
+    if (!held) return null;
+    for (const it of data) if (it.kind === 'message' && it.message.id === held.message.id) return it.message;
+    return held.message;
+  }, [held, data]);
   const menu = useMemo(() => {
-    if (!held) return {quick: [], actions: []};
-    const base = builtInActions(held.message, services, setSelecting);
-    const m = held.message;
+    if (!heldNow) return {quick: [], actions: []};
+    const base = builtInActions(heldNow, services, setSelecting);
+    const m = heldNow;
     const cut = !m.failed && (canBranch?.(m) ?? true);
     const branch: MessageAction[] = [
       ...(onRewind && cut ? [{icon: History, label: 'Rewind to here', onPress: () => ask('rewind', m)}] : []),
@@ -275,7 +282,7 @@ export function ChatView({
     const more = messageActions?.(m) ?? {};
     return {quick: [...base.quick, ...(more.quick ?? [])], actions: [...base.actions, ...branch, ...(more.actions ?? [])]};
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [held, services, messageActions, onRewind, onFork, canBranch, busy]);
+  }, [heldNow, services, messageActions, onRewind, onFork, canBranch, busy]);
 
   // A running turn is stopped first: cutting under it would lose what it is writing.
   const ask = (kind: 'rewind' | 'fork', message: ChatMessage) =>
@@ -299,9 +306,19 @@ export function ChatView({
   const chip = (onModel || onPickModel) && models?.length ? modelName(models, model) + (note ? ` · ${note}` : '') : undefined;
   const line = failed || notice;
 
+  const blank = items.length === 0 && !busy && !sent && !unsent.length && !!empty;
+  // With no list there is nothing to scroll back to: the jump button goes with it.
+  useEffect(() => {
+    if (blank) {
+      awayNow.current = false;
+      atBottom.current = true;
+      setAway(false);
+    }
+  }, [blank]);
+
   return (
     <View style={{flex: 1, backgroundColor: t.bg}}>
-      {items.length === 0 && !busy && !sent && !unsent.length && empty ? (
+      {blank ? (
         <View style={{flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24}}>{empty}</View>
       ) : (
         <Feed
@@ -315,7 +332,7 @@ export function ChatView({
         />
       )}
       <View style={{paddingHorizontal: GUTTER, paddingTop: 6, paddingBottom: insets.bottom + 8}}>
-        {away && (
+        {away && !blank && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Newest message"
@@ -373,7 +390,7 @@ export function ChatView({
       {!!onModel && !onPickModel && !!models?.length && (
         <ModelPicker open={picking} onClose={() => setPicking(false)} models={models} selected={model} onSelect={onModel} efforts={efforts} effort={effort} onEffort={onEffort} />
       )}
-      <MessageMenu message={held?.message ?? null} anchor={held?.anchor ?? null} quick={menu.quick} actions={menu.actions} onClose={() => setHeld(null)} />
+      <MessageMenu message={heldNow} anchor={held?.anchor ?? null} quick={menu.quick} actions={menu.actions} onClose={() => setHeld(null)} />
       <BranchSheet asking={asking} onCancel={() => setAsking(null)} onGo={branchTo} />
       <Sheet open={!!selecting} onClose={() => setSelecting(null)} title="Select text">
         <Text selectable style={{color: t.text, fontSize: 16, lineHeight: 23, paddingHorizontal: 16, paddingVertical: 8}}>
