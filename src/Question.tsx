@@ -43,6 +43,12 @@ export function QuestionCard({
   // A second tap while the answer is on its way sends nothing; if it never lands (the
   // app shows why), the card takes taps again after a moment.
   const sending = useRef(0);
+  // New questions take the first tap.
+  const asked = useRef(questions);
+  if (asked.current !== questions) {
+    asked.current = questions;
+    sending.current = 0;
+  }
   const once = (answers: QuestionAnswers) => {
     if (Date.now() - sending.current < 3000) return;
     sending.current = Date.now();

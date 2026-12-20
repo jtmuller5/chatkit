@@ -177,11 +177,14 @@ export function ChatView({
 
   const draftSeen = useRef(onDraftChange);
   draftSeen.current = onDraftChange;
+  const keyNow = useRef(chatKey);
+  keyNow.current = chatKey;
   // The draft the app was last told, so it hears each one once.
   const told = useRef<string | null>(null);
   const tell = (text: string) => {
-    if (told.current === text) return;
-    told.current = text;
+    const said = `${keyNow.current ?? ''}\u0000${text}`;
+    if (told.current === said) return;
+    told.current = said;
     draftSeen.current?.(text);
   };
   useEffect(() => {
@@ -191,8 +194,6 @@ export function ChatView({
 
   // Said at once, not only by the effect: a dictated sentence kept as the page closes
   // lands after the last render.
-  const keyNow = useRef(chatKey);
-  keyNow.current = chatKey;
   const typed = useCallback((text: string) => {
     setDraft(text);
     if (keyNow.current) DRAFTS.set(keyNow.current, text);
@@ -207,6 +208,7 @@ export function ChatView({
     // Said here too, not only by the effect: a send that closes the page (a /clear)
     // can take this chat down before it is drawn empty.
     if (chatKey) DRAFTS.set(chatKey, '');
+    tell('');
     setStaged([]);
     return deliver(text, attachments);
   };
@@ -285,8 +287,9 @@ export function ChatView({
   const heldNow = useMemo(() => {
     if (!held) return null;
     for (const it of data) if (it.kind === 'message' && it.message.id === held.message.id) return it.message;
-    return held.message;
+    return null; // gone (a rewind, another chat): the menu closes
   }, [held, data]);
+  useEffect(() => setHeld(null), [chatKey]);
   const menu = useMemo(() => {
     if (!heldNow) return {quick: [], actions: []};
     const base = builtInActions(heldNow, services, setSelecting);

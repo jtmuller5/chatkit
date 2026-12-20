@@ -41,12 +41,12 @@ export function MessageMenu({
   const mine = message.role === 'user';
   // On a short screen (a folded phone, landscape) the snippet gives way first, then the
   // actions scroll, so the whole menu always fits between the insets.
-  const room = H - insets.top - insets.bottom - 16 - (quick.length ? PILL + GAP : 0) - GAP;
+  const room = H - insets.top - insets.bottom - 16 - (quick.length ? PILL + GAP : 0) - GAP - 2;
   const fullMenu = actions.length * ROW + 16;
   const snippetMax = Math.max(44, Math.min(SNIPPET_MAX, room - fullMenu));
   const snippet = Math.min(Math.max(anchor.height, 44), snippetMax);
   const menu = Math.min(fullMenu, Math.max(ROW + 16, room - snippet));
-  const total = (quick.length ? PILL + GAP : 0) + snippet + GAP + menu;
+  const total = (quick.length ? PILL + GAP : 0) + snippet + GAP + menu + 2; // + the card's border
   const highest = insets.top + 8;
   const lowest = H - insets.bottom - 8 - total;
   const top = Math.min(Math.max(anchor.y - (quick.length ? PILL + GAP : 0), highest), Math.max(lowest, highest));
@@ -95,11 +95,9 @@ export function MessageMenu({
             }}>
             {mine ? <Text style={{color: t.text, fontSize: 16, lineHeight: 22}}>{message.text}</Text> : <Markdown text={clip(message.text)} small codeMenu={false} />}
           </View>
-          <ScrollView
-            style={[card, {borderRadius: 20, marginTop: GAP, minWidth: 220, maxWidth: '100%', maxHeight: menu, flexGrow: 0}]}
-            contentContainerStyle={{paddingVertical: 8}}
-            scrollEnabled={menu < fullMenu}
-            bounces={false}>
+          {/* The card is a View around the list: a ScrollView clips its own shadow. */}
+          <View style={[card, {borderRadius: 20, marginTop: GAP, minWidth: 220, maxWidth: '100%'}]}>
+            <ScrollView style={{maxHeight: menu, flexGrow: 0}} contentContainerStyle={{paddingVertical: 8}} scrollEnabled={menu < fullMenu} bounces={false}>
             {actions.map(a => (
               <Pressable key={a.label} accessibilityRole="button" accessibilityLabel={a.label} onPress={() => run(a)} style={({pressed}) => ({height: ROW, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, backgroundColor: pressed ? t.line : 'transparent'})}>
                 <a.icon color={a.danger ? t.error : t.text} size={21} strokeWidth={2} />
@@ -108,7 +106,8 @@ export function MessageMenu({
                 </Text>
               </Pressable>
             ))}
-          </ScrollView>
+            </ScrollView>
+          </View>
         </View>
       </View>
     </Layer>

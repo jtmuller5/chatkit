@@ -219,23 +219,41 @@ export function useGatewayChat({baseUrl, app, model, system, read = readAttachme
         const at = log.current.findIndex(m => m.id === reply.id);
         show(at < 0 ? [...log.current, now] : log.current.map((m, i) => (i === at ? now : m)));
       };
-      const run = gateway(baseUrl, app).chat(
-        {
-          model,
-          messages: [
-            ...(system ? [{role: 'system' as const, content: system}] : []),
-            ...before.filter(m => !m.failed).map(m => ({role: m.role, content: sent.current.get(m.id) ?? m.text})),
-          ],
+      // A message sent while a reply streams waits for it, so the model sees that reply
+      // whole, then answers this one.
+      const prior = Promise.all([...runs.current].map(r => r.done));
+      let stopped = false;
+      let inner: {stop: () => void; done: Promise<unknown>} | null = null;
+      const run = {
+        stop: () => {
+          stopped = true;
+          inner?.stop();
         },
-        ev => {
-          if (ev.type === 'delta') said += ev.text;
-          else if (ev.type === 'reset') said = '';
-          else if (ev.type === 'final') said = ev.text || said;
-          else if (ev.type === 'error') return paint({text: ev.message, failed: true});
-          else return;
-          paint({});
-        },
-      );
+        done: (async () => {
+          await prior;
+          if (stopped) return;
+          const upTo = log.current.findIndex(m => m.id === mine.id);
+          const history = (upTo < 0 ? before : log.current.slice(0, upTo + 1)).filter(m => !m.failed && (m.role !== 'assistant' || m.text));
+          inner = gateway(baseUrl, app).chat(
+            {
+              model,
+              messages: [
+                ...(system ? [{role: 'system' as const, content: system}] : []),
+                ...history.map(m => ({role: m.role, content: sent.current.get(m.id) ?? m.text})),
+              ],
+            },
+            ev => {
+              if (ev.type === 'delta') said += ev.text;
+              else if (ev.type === 'reset') said = '';
+              else if (ev.type === 'final') said = ev.text || said;
+              else if (ev.type === 'error') return paint({text: ev.message, failed: true});
+              else return;
+              paint({});
+            },
+          );
+          await inner.done;
+        })(),
+      };
       runs.current.add(run);
       // Sent once it shows: the reply streams in on its own, so the composer does not hold
       // a pending copy of the message for the whole reply.
