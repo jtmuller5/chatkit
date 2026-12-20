@@ -6,8 +6,11 @@ import type {ChatServices, ListenEvents} from './types';
  * permission, no microphone).
  */
 export type Microphone = {
-  /** [failed] is told when the microphone stops by itself. */
-  start: (chunk: (base64: string) => void, failed?: (why: string) => void) => Promise<void>;
+  /** [failed] is told when the microphone stops by itself. May resolve to a stop for this
+   * recording alone, which a listen uses instead of `stop`, so a listen that ends late
+   * cannot stop a newer one. */
+  start: (chunk: (base64: string) => void, failed?: (why: string) => void) => Promise<(() => void) | void>;
+  /** Stops whatever is recording. */
   stop: () => void;
 };
 
@@ -45,13 +48,20 @@ export function realtimeListen(o: RealtimeOptions): NonNullable<ChatServices['li
     let open = false;
     const early: string[] = [];
     let limit: ReturnType<typeof setTimeout> | undefined;
+    // This listen's own stop for the microphone, once it is open; used once.
+    let micOff: (() => void) | null = null;
+    const stopMic = () => {
+      const off = micOff;
+      micOff = null;
+      off?.();
+    };
     const ws = new WebSocket(o.url);
 
     const end = (error?: string) => {
       if (over) return;
       over = true;
       if (limit) clearTimeout(limit);
-      o.mic.stop();
+      stopMic();
       try {
         ws.close();
       } catch {
@@ -85,9 +95,8 @@ export function realtimeListen(o: RealtimeOptions): NonNullable<ChatServices['li
       if (ev.type === 'conversation.item.input_audio_transcription.text') {
         if (!over) heard.partial(fix(ev.text ?? ''));
       } else if (ev.type === 'conversation.item.input_audio_transcription.completed') {
-        const t = fix(ev.text ?? '');
-        if (t) heard.final(t);
-        else heard.partial('');
+        // An empty final still ends the sentence.
+        heard.final(fix(ev.text ?? ''));
       } else if (ev.type === 'session.finished') {
         end();
       } else if (ev.type === 'error') {
@@ -97,8 +106,9 @@ export function realtimeListen(o: RealtimeOptions): NonNullable<ChatServices['li
     ws.onerror = () => end(open ? 'Lost the transcriber' : 'Could not reach the transcriber');
     ws.onclose = () => end();
 
+    let off: (() => void) | void;
     try {
-      await o.mic.start(b64 => {
+      off = await o.mic.start(b64 => {
         if (over) return;
         const m = `{"type":"input_audio_buffer.append","audio":"${b64}"}`;
         if (open) ws.send(m);
@@ -106,7 +116,6 @@ export function realtimeListen(o: RealtimeOptions): NonNullable<ChatServices['li
       }, why => end(why));
     } catch (e) {
       over = true;
-      o.mic.stop();
       try {
         ws.close();
       } catch {
@@ -114,19 +123,22 @@ export function realtimeListen(o: RealtimeOptions): NonNullable<ChatServices['li
       }
       throw e;
     }
+    micOff = off ?? (() => o.mic.stop());
     // The socket failed while the microphone was opening: it is stopped again at once.
     if (over) {
-      o.mic.stop();
+      stopMic();
       return () => {};
     }
     limit = setTimeout(() => finish(), (o.maxSeconds ?? 600) * 1000);
 
     // Stopping keeps what was said: the transcriber finishes the sentence under way, then
     // ends the session. If it does not answer within a few seconds, the listen ends anyway.
+    let finishing = false;
     function finish() {
-      o.mic.stop();
-      if (over) return;
+      stopMic();
+      if (over || finishing) return;
       if (!open) return end();
+      finishing = true;
       try {
         ws.send('{"type":"session.finish"}');
       } catch {

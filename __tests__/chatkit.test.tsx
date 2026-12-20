@@ -768,6 +768,16 @@ test('typing after the words under way keeps both; a mic that will not open says
   // The final for the sentence typed over is dropped: the box has what was kept.
   act(() => run.heard!.final('Hello.'));
   expect(box(tree)).toBe('hello there');
+  // A pause in the middle of that sentence does not let its final back in.
+  act(() => run.heard!.partial('hello'));
+  type(tree, 'hello there!');
+  act(() => run.heard!.partial(''));
+  act(() => run.heard!.partial('hello world'));
+  act(() => run.heard!.final('Hello world.'));
+  expect(box(tree)).toBe('hello there!');
+  // The next sentence is heard again.
+  act(() => run.heard!.final('Bye.'));
+  expect(box(tree)).toBe('hello there! Bye.');
 
   const refused = jest.fn().mockRejectedValue(new Error('Microphone permission denied'));
   const other = mount({}, {listen: refused}).tree;
@@ -893,4 +903,42 @@ test('streaming a long reply parses only the block still growing', () => {
   const before = mockMarkdownRenders;
   act(() => tree.update(at(long + ' and more')));
   expect(mockMarkdownRenders - before).toBe(1);
+});
+
+
+test('a listen stops only its own recording, once, even when it ends late', async () => {
+  const sockets: any[] = [];
+  (globalThis as any).WebSocket = class {
+    sent: string[] = [];
+    onopen?: () => void;
+    onmessage?: (e: {data: string}) => void;
+    onclose?: () => void;
+    constructor() {
+      sockets.push(this);
+    }
+    send(m: string) {
+      this.sent.push(m);
+    }
+    close() {}
+  };
+  const offs = [jest.fn(), jest.fn()];
+  let n = 0;
+  const mic = {start: jest.fn(async () => offs[n++]), stop: jest.fn()};
+  const heard = () => ({partial: jest.fn(), final: jest.fn(), ended: jest.fn()});
+  jest.useFakeTimers();
+  const first = await realtimeListen({url: 'ws://asr', mic})(heard());
+  sockets[0].onopen();
+  first();
+  first();
+  // Tapped off twice: one finish, one stop.
+  expect(sockets[0].sent.filter((m: string) => m.includes('session.finish'))).toHaveLength(1);
+  expect(offs[0]).toHaveBeenCalledTimes(1);
+  // A new listen starts; the old one's late end touches nothing of it.
+  await realtimeListen({url: 'ws://asr', mic})(heard());
+  jest.advanceTimersByTime(5000);
+  sockets[0].onclose?.();
+  expect(offs[0]).toHaveBeenCalledTimes(1);
+  expect(offs[1]).not.toHaveBeenCalled();
+  expect(mic.stop).not.toHaveBeenCalled();
+  jest.useRealTimers();
 });

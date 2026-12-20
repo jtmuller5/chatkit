@@ -106,6 +106,13 @@ public class ChatkitMicModule extends ReactContextBaseJavaModule {
         gen++;
     }
 
+    /** Stops recording [which] only if it is still the current one: a late stop from an
+     *  older start must not end a newer recording. */
+    @ReactMethod
+    public void stopGen(int which) {
+        if (which == gen) stop();
+    }
+
     // NativeEventEmitter asks for these.
     @ReactMethod
     public void addListener(String name) { }

@@ -133,6 +133,7 @@ export type ChatServices = {
 
 export type ListenEvents = {
   partial: (text: string) => void;
+  /** A sentence finished (empty when it came to nothing: it still ends the sentence). */
   final: (text: string) => void;
   ended: (error?: string) => void;
 };

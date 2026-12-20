@@ -226,7 +226,13 @@ type Listen = {stop: (() => void) | null; dropped: boolean};
 function useDictation(value: string, onChange: (text: string) => void) {
   const {services} = useKit();
   const listen = services.listen;
-  const [phase, setPhase] = useState<Phase>('idle');
+  const [phase, setShownPhase] = useState<Phase>('idle');
+  // The phase now, for taps that come before the next render.
+  const phaseNow = useRef<Phase>('idle');
+  const setPhase = (p: Phase) => {
+    phaseNow.current = p;
+    setShownPhase(p);
+  };
   const [partial, setPartialState] = useState('');
   const [error, setError] = useState<string | null>(null);
   const current = useRef<Listen | null>(null);
@@ -266,7 +272,7 @@ function useDictation(value: string, onChange: (text: string) => void) {
   // a backgrounded app silence, not the microphone.
   useEffect(() => {
     const sub = AppState.addEventListener('change', s => {
-      if (s !== 'active' && current.current?.stop) {
+      if (s !== 'active' && current.current?.stop && phaseNow.current === 'on') {
         current.current.stop();
         setPhase('finishing');
       }
@@ -287,13 +293,14 @@ function useDictation(value: string, onChange: (text: string) => void) {
       const stop = await listen({
         partial: text => {
           if (!here()) return;
-          if (!text) skip.current = false;
+          // A sentence typed over stays skipped until it ends (its final), even if the
+          // transcriber has nothing under way for a moment.
           if (!skip.current) setPartial(text);
         },
         final: text => {
           if (!here()) return;
           setPartial('');
-          if (skip.current) {
+          if (skip.current || !text) {
             skip.current = false;
             return;
           }
@@ -315,6 +322,12 @@ function useDictation(value: string, onChange: (text: string) => void) {
         return;
       }
       mine.stop = stop;
+      // The app went to the background while it started: it ends at once, keeping words.
+      if (AppState.currentState === 'background' || AppState.currentState === 'inactive') {
+        stop();
+        setPhase('finishing');
+        return;
+      }
       setPhase('on');
     } catch (e) {
       if (!here()) return;
@@ -340,8 +353,8 @@ function useDictation(value: string, onChange: (text: string) => void) {
     if (!l) return start();
     // While it starts, a tap cancels. While it finishes (a few seconds at most) a tap
     // waits for the last sentence rather than throw it away.
-    if (phase === 'starting') return drop();
-    if (phase === 'finishing') return;
+    if (!l.stop) return drop();
+    if (phaseNow.current === 'finishing') return;
     // Tapped off: what is under way is kept when it lands, then the listen ends.
     l.stop?.();
     setPhase('finishing');
