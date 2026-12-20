@@ -10,7 +10,8 @@ export type Microphone = {
    * recording alone, which a listen uses instead of `stop`, so a listen that ends late
    * cannot stop a newer one. */
   start: (chunk: (base64: string) => void, failed?: (why: string) => void) => Promise<(() => void) | void>;
-  /** Stops whatever is recording. */
+  /** Stops whatever is recording. A `start` that throws must leave nothing recording:
+   * a listen does not call `stop` after a failed start. */
   stop: () => void;
 };
 

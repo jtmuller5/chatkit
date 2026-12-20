@@ -1,6 +1,6 @@
 {
   "name": "chatkit-mic",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "The microphone for chatkit's dictation on Android: 16 kHz PCM handed to JavaScript in 100 ms chunks. A native module, kept out of chatkit so chatkit builds everywhere.",
   "main": "index.ts",
   "types": "index.ts",

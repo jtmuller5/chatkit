@@ -38,14 +38,14 @@ export const mic: Microphone | undefined = native && {
     before?.failed?.('Dictation moved to another chat');
     let gen = -1;
     const early: {gen: number; data: string}[] = [];
-    let endedEarly: {gen: number; error: string} | null = null;
+    const endedEarly: {gen: number; error: string}[] = [];
     const subs = [
       DeviceEventEmitter.addListener('chatkitMicAudio', (e: {gen: number; data: string}) => {
         if (gen < 0) early.push(e);
         else if (e.gen === gen) chunk(e.data);
       }),
       DeviceEventEmitter.addListener('chatkitMicEnded', (e: {gen: number; error: string}) => {
-        if (gen < 0) endedEarly = e;
+        if (gen < 0) endedEarly.push(e);
         else if (e.gen === gen) failed?.(e.error);
       }),
     ];
@@ -54,7 +54,12 @@ export const mic: Microphone | undefined = native && {
     try {
       gen = await native.start();
     } catch (e) {
-      if (current === me) release();
+      if (current === me) {
+        release();
+        // The start was refused before it took over: whatever recorded before stops too,
+        // or it would go on with no one listening.
+        if (before) native.stop();
+      }
       throw e;
     }
     // Stopped while it opened: this recording, and only this one, is closed again.
@@ -64,11 +69,12 @@ export const mic: Microphone | undefined = native && {
       throw new Error('Stopped');
     }
     for (const e of early) if (e.gen === gen) chunk(e.data);
-    const ended = endedEarly as {gen: number; error: string} | null;
-    if (ended && ended.gen === gen) failed?.(ended.error);
+    const ended = endedEarly.find(e => e.gen === gen);
+    if (ended) failed?.(ended.error);
+    // Stops this recording only. It does not move `starts` on: another start may be
+    // opening, and it is not this stop's to cancel.
     return () => {
       if (current !== me) return;
-      starts++;
       release();
       stopGen(gen);
     };
