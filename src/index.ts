@@ -23,4 +23,4 @@ export {gateway, messageContent, parseStream, readAttachment, useGatewayChat} fr
 export type {AttachmentReader, GatewayEvent, GatewayMessage, GatewayPart} from './gateway';
 export {loadModelRows, modelsFromRows, PROVIDER_GROUPS, useModelList} from './modelList';
 export type {GatewayModel} from './modelList';
-export type {Attachment, Branched, ChatEffort, ChatImage, ChatItem, ChatMessage, ChatModel, ChatQuestion, ChatServices, ChatStep, Completion, ListenEvents, MessageAction, QuestionAnswers} from './types';
+export type {Attachment, Branched, ChatAuthor, ChatEffort, ChatImage, ChatItem, ChatMessage, ChatModel, ChatQuestion, ChatServices, ChatStep, Completion, ListenEvents, MessageAction, QuestionAnswers} from './types';

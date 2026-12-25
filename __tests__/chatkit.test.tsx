@@ -1049,3 +1049,35 @@ test('a message sent while a reply streams waits for it, and each reply sits und
   expect(hook.messages.map(m => m.text)).toEqual(['A', 'reply A', 'B', 'reply B']);
   expect(hook.busy).toBe(false);
 });
+
+test('several voices: a name, a face and a tag over a reply, drawn again only when they change', () => {
+  const said = (tag: string, key: string): ChatMessage[] => [
+    {id: '1', role: 'user', text: 'Have a look', author: {name: 'Nobody'}},
+    {id: '2', role: 'assistant', text: 'It is slow', author: {name: 'Max', tag, alert: tag === 'Flag', avatar: <Text>{`face-${key}`}</Text>, avatarKey: key}},
+  ];
+  const {tree} = mount({items: messageItems(said('Result', 'a'))});
+  expect(texts(tree)).toEqual(expect.arrayContaining(['Max', 'Result', 'face-a']));
+  expect(texts(tree)).not.toContain('Nobody'); // your own message needs no name
+  const show = (messages: ChatMessage[]) =>
+    act(() =>
+      tree.update(
+        <ChatProvider services={{}}>
+          <ChatView items={messageItems(messages)} onSend={() => {}} />
+        </ChatProvider>,
+      ),
+    );
+  const before = mockMarkdownRenders;
+  show(said('Result', 'a')); // a poll: new objects, the same words
+  expect(mockMarkdownRenders).toBe(before);
+  show(said('Flag', 'b'));
+  expect(texts(tree)).toEqual(expect.arrayContaining(['Flag', 'face-b']));
+});
+
+test('a completion can show a face', () => {
+  const {tree} = mount({completions: d => (d.endsWith('@') ? [{label: '@Max', insert: '@Max ', at: d.length - 1, avatar: <Text>face</Text>}] : [])});
+  const box = tree.root.findAll(n => typeof n.props.onChangeText === 'function')[0];
+  act(() => box.props.onChangeText('Hey @'));
+  expect(texts(tree)).toContain('face');
+  act(() => byLabel(tree, '@Max').props.onPress());
+  expect(tree.root.findAll(n => n.props.value === 'Hey @Max ').length).toBeGreaterThan(0);
+});

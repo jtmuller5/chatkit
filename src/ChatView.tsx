@@ -9,7 +9,7 @@ import {effortName, ModelPicker, modelName} from './ModelPicker';
 import {ModelLogo} from './ModelLogo';
 import {Sheet} from './Sheet';
 import {useKit} from './theme';
-import type {Attachment, Branched, ChatEffort, ChatItem, ChatMessage, ChatModel, Completion, MessageAction} from './types';
+import type {Attachment, Branched, ChatAuthor, ChatEffort, ChatItem, ChatMessage, ChatModel, Completion, MessageAction} from './types';
 
 export type ChatViewProps = {
   /** The conversation, oldest first. `messageItems(messages)` makes it from plain messages. */
@@ -373,7 +373,7 @@ export function ChatView({
                   // With a place given, only the word the draft ends with is completed.
                   onPress={() => setDraft(d => (c.at == null ? c.insert : d.slice(0, c.at) + c.insert))}
                   style={({pressed}) => ({flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 9, backgroundColor: pressed ? t.surfaceHigh : 'transparent'})}>
-                  {!!c.icon && <c.icon color={t.muted} size={18} strokeWidth={2} style={{marginRight: 10}} />}
+                  {c.avatar ? <View style={{marginRight: 10}}>{c.avatar}</View> : !!c.icon && <c.icon color={t.muted} size={18} strokeWidth={2} style={{marginRight: 10}} />}
                   <View style={{flex: 1}}>
                     <Text numberOfLines={1} style={{color: t.text, fontSize: 15, fontWeight: '600'}}>
                       {c.label}
@@ -496,12 +496,18 @@ export function sameMessage(a: ChatMessage, b: ChatMessage): boolean {
     a.role === b.role &&
     a.text === b.text &&
     a.caption === b.caption &&
+    sameAuthor(a.author, b.author) &&
     !!a.failed === !!b.failed &&
     !!a.pending === !!b.pending &&
     a.sendError === b.sendError &&
     sameList(a.images, b.images, (x, y) => x.uri === y.uri && sameHeaders(x.headers, y.headers)) &&
     sameList(a.files, b.files, (x, y) => x.name === y.name)
   );
+}
+
+function sameAuthor(a?: ChatAuthor, b?: ChatAuthor) {
+  if (a === b) return true;
+  return a?.name === b?.name && a?.color === b?.color && a?.avatarKey === b?.avatarKey && a?.tag === b?.tag && !!a?.alert === !!b?.alert;
 }
 
 function sameHeaders(a?: Record<string, string>, b?: Record<string, string>) {

@@ -145,6 +145,16 @@ first use. Where it is missing (the Mac, iOS) `micListen` is undefined and there
 Pass `ChatProvider` the same `theme` and `services` objects from render to render: a new
 one redraws every message.
 
+### Several voices: `author` (0.11.0)
+
+In a chat with more than one other party (a team of agents, a checker beside them), give
+each reply an `author`: `{name, color, avatar, avatarKey, tag, alert}`. The name and the
+face go over the message, `tag` at the end of that line ("Result"), and `alert` marks a
+warning with a bar down its side. `avatar` is a node of the app's own; change `avatarKey`
+when its picture changes, since that is what decides whether the message is drawn again.
+The person's own messages stay bubbles on the right. A completion takes an `avatar` too,
+for tagging somebody with `@`.
+
 ### While typing: `completions`, `onDraftChange`
 
 `completions(draft)` returns what to offer. A completion with no `at` replaces the whole

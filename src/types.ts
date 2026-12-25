@@ -13,12 +13,30 @@ export type Attachment = {
 
 export type ChatImage = {uri: string; headers?: Record<string, string>};
 
+/** Who wrote a message, in a chat with more than one other party in it (a team of agents). */
+export type ChatAuthor = {
+  name: string;
+  /** The name's colour; the theme's text colour when left out. */
+  color?: string;
+  /** Drawn before the name, about 26 px square: a face, an icon. */
+  avatar?: ReactNode;
+  /** Names what the avatar shows. A message is drawn again only when what it shows
+   * changes, and a node cannot be compared: change this when the picture changes. */
+  avatarKey?: string;
+  /** A word at the end of the line: "Result", "Flag". */
+  tag?: string;
+  /** The message is a warning: its tag is in the error colour, with a bar down its side. */
+  alert?: boolean;
+};
+
 export type ChatMessage = {
   id: string;
   role: 'user' | 'assistant';
   text: string;
   images?: ChatImage[];
   files?: {name: string}[];
+  /** Who wrote it, over a reply. Left out in a chat with one model. */
+  author?: ChatAuthor;
   /** A small line under the message: the model that answered, a time. */
   caption?: string;
   /** The turn failed; the text says why. */
@@ -151,4 +169,6 @@ export type Completion = {
   /** Where in the draft the completed word starts. */
   at?: number;
   icon?: LucideIcon;
+  /** Drawn in place of the icon: a face, for a person to tag. */
+  avatar?: ReactNode;
 };

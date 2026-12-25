@@ -10,7 +10,7 @@ export type Anchor = {x: number; y: number; width: number; height: number};
 
 /**
  * One message. The person's own is a bubble on the right; a reply is Markdown across
- * the page, the way a document reads. Holding either one opens the message menu, which
+ * the page, the way a document reads, under its author's name when it has one. Holding either one opens the message menu, which
  * needs to know where the message sits ([onLongPress] is given its place on screen).
  *
  * A message that never reached the server (`sendError`) stays where it was typed,
@@ -138,8 +138,22 @@ export const MessageBubble = memo(function MessageBubble({
       </View>
     );
   }
+  const by = message.author;
   return (
-    <View style={{paddingVertical: 6}}>
+    <View style={{paddingVertical: by ? 9 : 6, ...(by?.alert ? {borderLeftWidth: 3, borderColor: t.error, paddingLeft: 10} : null)}}>
+      {!!by && (
+        <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: 4}}>
+          {!!by.avatar && <View style={{marginRight: 8}}>{by.avatar}</View>}
+          <Text numberOfLines={1} style={{flex: 1, color: by.color ?? t.text, fontSize: 14, fontWeight: '700'}}>
+            {by.name}
+          </Text>
+          {!!by.tag && (
+            <Text numberOfLines={1} style={{maxWidth: '40%', color: by.alert ? t.error : t.muted, fontSize: 12, fontWeight: '700', marginLeft: 8}}>
+              {by.tag}
+            </Text>
+          )}
+        </View>
+      )}
       {pictures}
       {files}
       <Pressable ref={box} accessibilityHint={onLongPress ? 'Hold for actions' : undefined} onLongPress={held} delayLongPress={320}>
