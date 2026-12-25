@@ -1,5 +1,5 @@
 import React from 'react';
-import {Text} from 'react-native';
+import {FlatList, Text} from 'react-native';
 import {GitFork} from 'lucide-react-native';
 import {act, create, ReactTestRenderer} from 'react-test-renderer';
 
@@ -87,6 +87,47 @@ test('a send that fails puts the words back and says why', async () => {
   await act(async () => byLabel(tree, 'Send').props.onPress());
   expect(tree.root.findByProps({accessibilityLabel: 'Message'}).props.value).toBe('hello');
   expect(texts(tree)).toContain('The server is down');
+});
+
+test('sending goes to the newest message and stays there as rows land, until the person drags', async () => {
+  jest.useFakeTimers();
+  const {tree} = mount();
+  const feed = tree.root.findByType(FlatList);
+  const to = jest.spyOn(feed.instance as FlatList, 'scrollToOffset').mockImplementation(() => {});
+  const at = (y: number) => act(() => feed.props.onScroll({nativeEvent: {contentOffset: {y}}}));
+  const moved = () => to.mock.calls.splice(0).length > 0;
+  const sendOne = async () => {
+    type(tree, 'hello');
+    await act(async () => byLabel(tree, 'Send').props.onPress());
+  };
+
+  // Reading back: nothing pulls the list down.
+  at(900);
+  act(() => feed.props.onContentSizeChange(400, 5000));
+  expect(moved()).toBe(false);
+  expect(has(tree, 'Newest message')).toBe(true);
+
+  await sendOne();
+  expect(moved()).toBe(true);
+  at(120); // the scroll holder moved the list as the row landed
+  expect(moved()).toBe(true);
+  act(() => feed.props.onContentSizeChange(400, 5120));
+  expect(moved()).toBe(true);
+  expect(has(tree, 'Newest message')).toBe(false);
+
+  // A drag wins at once.
+  act(() => feed.props.onScrollBeginDrag());
+  at(500);
+  act(() => feed.props.onContentSizeChange(400, 5200));
+  expect(moved()).toBe(false);
+
+  // And it lets go by itself soon after the send has settled.
+  await sendOne();
+  moved();
+  act(() => jest.advanceTimersByTime(3100));
+  at(500);
+  expect(moved()).toBe(false);
+  jest.useRealTimers();
 });
 
 test('while a turn runs Send is Stop, until something is typed', () => {

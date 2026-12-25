@@ -94,6 +94,8 @@ const DRAFTS = new Map<string, string>();
 const UNSENT = new Map<string, Unsent[]>();
 let unsentNo = 0;
 const NONE: Unsent[] = [];
+/** How long after a send settles the list still follows what arrives. */
+const FOLLOW_MS = 3000;
 
 /** The space either side of the feed and the composer: their edges line up. */
 export const GUTTER = 10;
@@ -157,6 +159,34 @@ export function ChatView({
   // row is cut off by the composer until one scrolls by hand.
   const atBottom = useRef(true);
   const seenNewest = useRef('first');
+  // JUST SENT (2026-12-24: "when I send a message it doesn't auto scroll down"). Sending
+  // goes to the newest message from wherever one was reading. A single scroll at the tap
+  // is lost: the sent row is not there yet, and when it lands the scroll holder shifts
+  // the list by its height, which also cancels a scroll in progress. So from the tap
+  // until shortly after the send settles, whatever moves the list off the newest message
+  // is answered by going back, unless the person drags it themselves.
+  const following = useRef(false);
+  const followEnd = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const toNewest = useCallback(() => list.current?.scrollToOffset({offset: 0, animated: false}), []);
+  const follow = useCallback(() => {
+    if (followEnd.current != null) clearTimeout(followEnd.current);
+    following.current = true;
+    atBottom.current = true;
+    toNewest();
+  }, [toNewest]);
+  const unfollow = useCallback(() => {
+    if (followEnd.current != null) clearTimeout(followEnd.current);
+    following.current = false;
+  }, []);
+  // The server's copy of the message and the start of the reply come a moment later.
+  const followBriefly = useCallback(() => {
+    if (followEnd.current != null) clearTimeout(followEnd.current);
+    if (following.current) followEnd.current = setTimeout(unfollow, FOLLOW_MS);
+  }, [unfollow]);
+  useEffect(() => unfollow, [chatKey, unfollow]);
+  const resized = useCallback(() => {
+    if (following.current) toNewest();
+  }, [toNewest]);
 
   const data = useMemo(() => {
     const all: ChatItem[] = sent ? [...items, {kind: 'message', message: sent}] : [...items];
@@ -172,8 +202,8 @@ export function ChatView({
     seenNewest.current = key;
     // The list opens at the newest message by itself; from then on, a reader at the
     // bottom is kept there when the newest row changes.
-    if (mounted && atBottom.current) list.current?.scrollToOffset({offset: 0, animated: false});
-  }, [data]);
+    if (mounted && (atBottom.current || following.current)) toNewest();
+  }, [data, toNewest]);
 
   const draftSeen = useRef(onDraftChange);
   draftSeen.current = onDraftChange;
@@ -219,10 +249,12 @@ export function ChatView({
     redraw();
   };
 
+  const sends = useRef(0);
   const deliver = async (text: string, attachments: Attachment[]) => {
+    const mine = ++sends.current;
     setFailed(null);
     setSent(bubble('sending', text, attachments, {pending: true}));
-    list.current?.scrollToOffset({offset: 0, animated: true});
+    follow();
     try {
       await onSend({text, attachments});
       setSent(null);
@@ -241,6 +273,9 @@ export function ChatView({
       setDraft(d => d || text);
       setStaged(s => (s.length ? s : attachments));
       setFailed(why);
+    } finally {
+      // A newer send still on its way keeps its own hold on the list.
+      if (sends.current === mine) followBriefly();
     }
   };
 
@@ -251,7 +286,6 @@ export function ChatView({
     return {
       onRetry: () => {
         forget(u);
-        list.current?.scrollToOffset({offset: 0, animated: true});
         deliver(u.text, u.attachments);
       },
       onDiscard: () => forget(u),
@@ -274,13 +308,17 @@ export function ChatView({
   }, []);
   const awayNow = useRef(false);
   const scrolled = useCallback((y: number) => {
+    if (following.current) {
+      if (y > 0) toNewest();
+      y = 0;
+    }
     atBottom.current = y < 48;
     const far = y > 320;
     if (far !== awayNow.current) {
       awayNow.current = far;
       setAway(far);
     }
-  }, []);
+  }, [toNewest]);
 
   // The held message as it is now: a reply still streaming is copied whole, not as it
   // was at the press.
@@ -349,6 +387,8 @@ export function ChatView({
           onHold={hold}
           unsentActions={unsentFor}
           onScroll={scrolled}
+          onDrag={unfollow}
+          onResize={resized}
         />
       )}
       <View style={{paddingHorizontal: GUTTER, paddingTop: 6, paddingBottom: insets.bottom + 8}}>
@@ -429,6 +469,8 @@ type FeedProps = {
   onHold: (message: ChatMessage, anchor: Anchor) => void;
   unsentActions: (m: ChatMessage) => {onRetry?: () => void; onDiscard?: () => void};
   onScroll: (y: number) => void;
+  onDrag: () => void;
+  onResize: () => void;
 };
 
 const keyOf = (item: ChatItem) => (item.kind === 'message' ? `m-${item.message.id}` : item.key);
@@ -439,7 +481,7 @@ const keyOf = (item: ChatItem) => (item.kind === 'message' ? `m-${item.message.i
  * what it shows (`MessageBubble`), so a poll that hands over fresh objects for the same
  * words redraws only what changed.
  */
-const Feed = memo(function Feed({list, data, busy, working, onHold, unsentActions, onScroll}: FeedProps) {
+const Feed = memo(function Feed({list, data, busy, working, onHold, unsentActions, onScroll, onDrag, onResize}: FeedProps) {
   const renderItem = useCallback(
     ({item}: {item: ChatItem}) =>
       item.kind === 'message' ? (
@@ -457,6 +499,8 @@ const Feed = memo(function Feed({list, data, busy, working, onHold, unsentAction
       // Inverted: the newest message is at offset 0.
       onScroll={e => onScroll(e.nativeEvent.contentOffset.y)}
       scrollEventThrottle={64}
+      onScrollBeginDrag={onDrag}
+      onContentSizeChange={onResize}
       keyExtractor={keyOf}
       keyboardShouldPersistTaps="handled"
       // READING BACK WHILE A REPLY STREAMS (2026-12-05: "when I try to scroll up
