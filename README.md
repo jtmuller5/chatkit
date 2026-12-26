@@ -130,6 +130,16 @@ base64 chunks) streamed to a transcriber speaking OpenAI's realtime transcriptio
 builds everywhere: a Java module recording with `AudioRecord`, the permission asked on
 first use. Where it is missing (the Mac, iOS) `micListen` is undefined and there is no mic.
 
+### Sending and the keyboard (0.11.3)
+
+- A new row glides in. The list does the gliding (`maintainVisibleContentPosition`), and
+  ChatView scrolls only once the list is at rest. A streamed reply is followed to its end
+  until the person drags the list.
+- When the keyboard closes, the chat moves down with it. Android resizes the window in one
+  frame, so `ChatkitKeyboard` (in `chatkit-mic`) holds the composer above the keyboard on
+  every frame of the slide. It needs Android 11 and no setup. An app without `chatkit-mic`
+  gets the jump.
+
 ### Links (0.11.2)
 
 An address written with its scheme (`https://…`, `http://100.64.0.1:3000`) is a link, in a

@@ -1,5 +1,5 @@
 import React, {memo, useCallback, useEffect, useMemo, useReducer, useRef, useState} from 'react';
-import {ActivityIndicator, FlatList, Pressable, ScrollView, Text, View} from 'react-native';
+import {ActivityIndicator, FlatList, NativeModules, Platform, Pressable, ScrollView, Text, View} from 'react-native';
 import {ArrowDown, GitFork, History} from 'lucide-react-native';
 
 import {Composer} from './Composer';
@@ -96,6 +96,8 @@ let unsentNo = 0;
 const NONE: Unsent[] = [];
 /** How long after a send settles the list still follows what arrives. */
 const FOLLOW_MS = 3000;
+/** No scroll event for this long: the list's own glide is over (they come every 64 ms). */
+const REST_MS = 160;
 
 /** The space either side of the feed and the composer: their edges line up. */
 export const GUTTER = 10;
@@ -159,34 +161,65 @@ export function ChatView({
   // row is cut off by the composer until one scrolls by hand.
   const atBottom = useRef(true);
   const seenNewest = useRef('first');
-  // JUST SENT (2026-12-24: "when I send a message it doesn't auto scroll down"). Sending
-  // goes to the newest message from wherever one was reading. A single scroll at the tap
-  // is lost: the sent row is not there yet, and when it lands the scroll holder shifts
-  // the list by its height, which also cancels a scroll in progress. So from the tap
-  // until shortly after the send settles, whatever moves the list off the newest message
-  // is answered by going back, unless the person drags it themselves.
+  // GLUED TO THE NEWEST MESSAGE: from a send until shortly after it settles, and for a
+  // moment after any new row that lands while the reader is at the bottom.
+  //
+  // ONE THING MOVES THE LIST (2026-12-25: "stuttery animations when submitting"). A row
+  // that lands shifts the list by its height, and the list itself then glides back to the
+  // bottom (`autoscrollToTopThreshold`). This used to answer every step of that glide with
+  // a jump to the bottom, so the two fought and the messages shook. Now it only watches:
+  // when the list has come to rest off the bottom (a glide cut short by the next row), it
+  // is sent the rest of the way. Dragging the list lets go of it.
   const following = useRef(false);
   const followEnd = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const toNewest = useCallback(() => list.current?.scrollToOffset({offset: 0, animated: false}), []);
+  const resting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const offset = useRef(0);
+  const toNewest = useCallback((animated: boolean) => list.current?.scrollToOffset({offset: 0, animated}), []);
+  const settle = useCallback((gliding = false) => {
+    // Only a glide on its way down puts it off: a streaming reply pushes the list up
+    // again and again, and would put it off for good.
+    if (resting.current != null) {
+      if (!gliding) return;
+      clearTimeout(resting.current);
+    }
+    resting.current = setTimeout(() => {
+      resting.current = undefined;
+      // Whatever the last scroll event said: they are throttled, and the last one is lost.
+      if (following.current) toNewest(true);
+    }, REST_MS);
+  }, [toNewest]);
   const follow = useCallback(() => {
     if (followEnd.current != null) clearTimeout(followEnd.current);
+    followEnd.current = undefined;
     following.current = true;
     atBottom.current = true;
-    toNewest();
-  }, [toNewest]);
+    // Read from further up: there at once, before the sent row lands.
+    if (offset.current > 0) toNewest(false);
+    settle();
+  }, [toNewest, settle]);
   const unfollow = useCallback(() => {
     if (followEnd.current != null) clearTimeout(followEnd.current);
+    if (resting.current != null) clearTimeout(resting.current);
+    resting.current = undefined;
     following.current = false;
   }, []);
   // The server's copy of the message and the start of the reply come a moment later.
   const followBriefly = useCallback(() => {
     if (followEnd.current != null) clearTimeout(followEnd.current);
+    followEnd.current = undefined;
     if (following.current) followEnd.current = setTimeout(unfollow, FOLLOW_MS);
   }, [unfollow]);
   useEffect(() => unfollow, [chatKey, unfollow]);
   const resized = useCallback(() => {
-    if (following.current) toNewest();
-  }, [toNewest]);
+    if (!following.current) return;
+    settle();
+    // A reply still growing is followed to its end. Not on the Mac, where scrolling back
+    // with a wheel is no drag, and only the time running out lets go.
+    if (followEnd.current != null && Platform.OS !== 'macos') followBriefly();
+  }, [settle, followBriefly]);
+
+  // The chat rides down with a closing keyboard, in an app built with chatkit-mic.
+  useEffect(() => void NativeModules.ChatkitKeyboard?.watch?.(), []);
 
   const data = useMemo(() => {
     const all: ChatItem[] = sent ? [...items, {kind: 'message', message: sent}] : [...items];
@@ -202,8 +235,13 @@ export function ChatView({
     seenNewest.current = key;
     // The list opens at the newest message by itself; from then on, a reader at the
     // bottom is kept there when the newest row changes.
-    if (mounted && (atBottom.current || following.current)) toNewest();
-  }, [data, toNewest]);
+    if (!mounted || !(atBottom.current || following.current)) return;
+    if (!following.current) {
+      following.current = true;
+      followBriefly();
+    }
+    settle();
+  }, [data, settle, followBriefly]);
 
   const draftSeen = useRef(onDraftChange);
   draftSeen.current = onDraftChange;
@@ -308,8 +346,10 @@ export function ChatView({
   }, []);
   const awayNow = useRef(false);
   const scrolled = useCallback((y: number) => {
+    const gliding = y < offset.current;
+    offset.current = y;
     if (following.current) {
-      if (y > 0) toNewest();
+      if (y > 0) settle(gliding);
       y = 0;
     }
     atBottom.current = y < 48;
@@ -318,7 +358,7 @@ export function ChatView({
       awayNow.current = far;
       setAway(far);
     }
-  }, [toNewest]);
+  }, [settle]);
 
   // The held message as it is now: a reply still streaming is copied whole, not as it
   // was at the press.
@@ -375,7 +415,10 @@ export function ChatView({
   }, [blank]);
 
   return (
-    <View style={{flex: 1, backgroundColor: t.bg}}>
+    <View style={{flex: 1, backgroundColor: t.bg, overflow: 'hidden'}}>
+      {/* Moved as one by chatkit-mic's ChatkitKeyboard while the keyboard closes; what it
+          pushes past the top is cut off by the view above. */}
+      <View nativeID="chatkit-chat" collapsable={false} style={{flex: 1}}>
       {blank ? (
         <View style={{flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24}}>{empty}</View>
       ) : (
@@ -430,6 +473,7 @@ export function ChatView({
           </View>
         )}
         {!!line && <NoticeLine text={line} />}
+        <View nativeID="chatkit-composer" collapsable={false}>
         <Composer
           value={draft}
           onChangeText={typed}
@@ -446,6 +490,8 @@ export function ChatView({
           autoFocus={autoFocus}
           canAttach={canAttach}
         />
+        </View>
+      </View>
       </View>
       {!!onModel && !onPickModel && !!models?.length && (
         <ModelPicker open={picking} onClose={() => setPicking(false)} models={models} selected={model} onSelect={onModel} efforts={efforts} effort={effort} onEffort={onEffort} />

@@ -108,24 +108,50 @@ test('sending goes to the newest message and stays there as rows land, until the
   expect(has(tree, 'Newest message')).toBe(true);
 
   await sendOne();
-  expect(moved()).toBe(true);
-  at(120); // the scroll holder moved the list as the row landed
-  expect(moved()).toBe(true);
+  expect(to.mock.calls.splice(0)).toEqual([[{offset: 0, animated: false}]]);
+  // The row lands and the list glides down by itself: nothing jumps in on the way.
+  for (const y of [120, 80, 40, 0]) {
+    at(y);
+    act(() => jest.advanceTimersByTime(64));
+  }
+  expect(moved()).toBe(false);
+  // Once at rest it is sent to the bottom, gently: the last scroll event may be missing.
   act(() => feed.props.onContentSizeChange(400, 5120));
-  expect(moved()).toBe(true);
+  act(() => jest.advanceTimersByTime(300));
+  expect(to.mock.calls.splice(0)).toEqual([[{offset: 0, animated: true}]]);
+  // A glide cut short is finished once the list has come to rest.
+  at(90);
+  expect(moved()).toBe(false);
+  act(() => jest.advanceTimersByTime(300));
+  expect(to.mock.calls.splice(0)).toEqual([[{offset: 0, animated: true}]]);
   expect(has(tree, 'Newest message')).toBe(false);
 
   // A drag wins at once.
   act(() => feed.props.onScrollBeginDrag());
   at(500);
   act(() => feed.props.onContentSizeChange(400, 5200));
+  act(() => jest.advanceTimersByTime(300));
   expect(moved()).toBe(false);
+
+  // A reply that streams for long is followed to its end.
+  at(0);
+  await sendOne();
+  for (let i = 0; i < 6; i++) {
+    act(() => jest.advanceTimersByTime(1000));
+    act(() => feed.props.onContentSizeChange(400, 5300 + i * 100));
+  }
+  moved();
+  at(90);
+  act(() => jest.advanceTimersByTime(300));
+  expect(moved()).toBe(true);
 
   // And it lets go by itself soon after the send has settled.
   await sendOne();
-  moved();
+  at(0);
   act(() => jest.advanceTimersByTime(3100));
+  moved();
   at(500);
+  act(() => jest.advanceTimersByTime(300));
   expect(moved()).toBe(false);
   jest.useRealTimers();
 });
