@@ -1,5 +1,5 @@
-import React, {memo, useMemo, useState} from 'react';
-import {Platform, StyleSheet, Text} from 'react-native';
+import React, {memo, useCallback, useMemo, useRef, useState} from 'react';
+import {Linking, Platform, StyleSheet, Text} from 'react-native';
 import MarkdownDisplay, {MarkdownIt, type ASTNode, type RenderRules} from 'react-native-markdown-display';
 import {Copy, Share2} from 'lucide-react-native';
 
@@ -12,9 +12,12 @@ import {useChatTheme, useKit} from './theme';
  * TAP INLINE CODE FOR ITS MENU (2026-12-06: "tap on any inline code line to open a
  * menu. The first option should be a way to copy the code"): Copy code, then Share when
  * the app lends it. [codeMenu] false leaves the code as plain text (the long-press menu's
- * copy of a message, which is under a menu already).
+ * copy of a message, which is under a menu already), and its links do nothing there.
+ *
+ * A bare web address is a link too. Holding a link is [onLongPress], the message's own
+ * menu: without it, letting go of a held link would open it.
  */
-export const Markdown = memo(function Markdown({text, small, codeMenu = true}: {text: string; small?: boolean; codeMenu?: boolean}) {
+export const Markdown = memo(function Markdown({text, small, codeMenu = true, onLongPress}: {text: string; small?: boolean; codeMenu?: boolean; onLongPress?: () => void}) {
   const t = useChatTheme();
   const {services} = useKit();
   const [code, setCode] = useState<string | null>(null);
@@ -40,7 +43,7 @@ export const Markdown = memo(function Markdown({text, small, codeMenu = true}: {
     }),
     [t, size],
   );
-  const rules = useMemo(
+  const codeRule = useMemo(
     () =>
       menu
         ? {
@@ -61,6 +64,17 @@ export const Markdown = memo(function Markdown({text, small, codeMenu = true}: {
           }
         : undefined,
     [menu, services],
+  );
+  const rules = useMemo<RenderRules>(
+    () => ({
+      link: (node: ASTNode, children: React.ReactNode, _parent: unknown, styles: Record<string, object>) => (
+        <Text key={node.key} style={styles.link} {...(codeMenu ? linkProps(node.attributes.href, onLongPress) : null)}>
+          {children}
+        </Text>
+      ),
+      ...codeRule,
+    }),
+    [codeMenu, codeRule, onLongPress],
   );
   const run = (fn?: (s: string) => void) => () => {
     const c = code;
@@ -84,6 +98,42 @@ export const Markdown = memo(function Markdown({text, small, codeMenu = true}: {
     </>
   );
 });
+
+/** The person's own words, drawn as typed, with the web addresses in them as links. */
+export const LinkedText = memo(function LinkedText({text, onLongPress}: {text: string; onLongPress?: () => void}) {
+  const t = useChatTheme();
+  const parts = useMemo(() => {
+    const out: React.ReactNode[] = [];
+    let at = 0;
+    for (const m of PARSER.linkify.match(text) ?? []) {
+      if (m.index > at) out.push(text.slice(at, m.index));
+      out.push(
+        <Text key={m.index} style={{textDecorationLine: 'underline'}} {...linkProps(m.url, onLongPress)}>
+          {m.raw}
+        </Text>,
+      );
+      at = m.lastIndex;
+    }
+    if (!out.length) return text;
+    if (at < text.length) out.push(text.slice(at));
+    return out;
+  }, [text, onLongPress]);
+  return <Text style={{color: t.text, fontSize: 16, lineHeight: 22}}>{parts}</Text>;
+});
+
+const linkProps = (url: string, onLongPress?: () => void) => ({
+  accessibilityRole: 'link' as const,
+  // Nothing on the phone may open it (a relative path, an unknown scheme).
+  onPress: () => void Promise.resolve(Linking.openURL(url)).catch(() => {}),
+  onLongPress,
+});
+
+/** One function for the life of the component, so a new handler does not redraw the text. */
+export function useStable(fn: () => void) {
+  const latest = useRef(fn);
+  latest.current = fn;
+  return useCallback(() => latest.current(), []);
+}
 
 /** One block of a reply. A block whose words did not change is not parsed again. */
 const Block = memo(function Block({text, style, rules}: {text: string; style: StyleSheet.NamedStyles<any>; rules?: RenderRules}) {
@@ -132,7 +182,12 @@ export function markdownBlocks(text: string): string[] {
 // SHARED, NOT MADE PER MESSAGE (2026-12-20). The library's defaults for these are built
 // fresh on every render: a new Markdown parser, and a new list and element that make it
 // rebuild every style. Given once, a message's parser and styles are made once.
-const PARSER = MarkdownIt({typographer: true});
+//
+// Bare addresses are links only with their scheme (https://…): guessing at the rest makes
+// links of README.md and chat.py, whose endings are also countries.
+const PARSER = MarkdownIt({typographer: true, linkify: true});
+PARSER.linkify.set({fuzzyLink: false, fuzzyEmail: false});
+PARSER.linkify.add('//', null as never);
 const IMAGE_HANDLERS = ['data:image/png;base64', 'data:image/gif;base64', 'data:image/jpeg;base64', 'https://', 'http://'];
 const MORE = <Text key="dotdotdot">...</Text>;
 // Not in the library's typings, though it takes both.

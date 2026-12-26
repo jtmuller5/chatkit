@@ -2,7 +2,7 @@ import React, {memo, useEffect, useRef} from 'react';
 import {Animated, Easing, Image, Platform, Pressable, Text, View} from 'react-native';
 import {CircleAlert, FileText} from 'lucide-react-native';
 
-import {Markdown} from './Markdown';
+import {LinkedText, Markdown, useStable} from './Markdown';
 import {useKit} from './theme';
 import type {ChatMessage} from './types';
 
@@ -60,12 +60,12 @@ export const MessageBubble = memo(function MessageBubble({
       }
     : undefined;
 
-  const held = () => {
+  const held = useStable(() => {
     if (!onLongPress) return;
     const node = box.current;
     if (!node) return onLongPress(message, {x: 0, y: 200, width: 0, height: 60});
     node.measureInWindow((x, y, width, height) => onLongPress(message, {x, y, width, height}));
-  };
+  });
 
   const pictures = !!message.images?.length && (
     <Animated.View style={[{flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: message.text ? 6 : 0, justifyContent: mine ? 'flex-end' : 'flex-start'}, entranceStyle]}>
@@ -106,7 +106,7 @@ export const MessageBubble = memo(function MessageBubble({
             onLongPress={held}
             delayLongPress={320}
             style={{maxWidth: '86%', backgroundColor: t.bubbleMine, borderRadius: 18, borderBottomRightRadius: 6, paddingHorizontal: 14, paddingVertical: 9, opacity: message.pending ? 0.6 : 1, borderWidth: unsent ? 1.5 : 0, borderColor: t.error}}>
-            <Text style={{color: t.text, fontSize: 16, lineHeight: 22}}>{message.text}</Text>
+            <LinkedText text={message.text} onLongPress={held} />
           </Pressable>
         )}
         {caption}
@@ -160,7 +160,7 @@ export const MessageBubble = memo(function MessageBubble({
         {message.failed ? (
           <Text style={{color: t.error, fontSize: 15, lineHeight: 21}}>{message.text}</Text>
         ) : (
-          <Markdown text={message.text} />
+          <Markdown text={message.text} onLongPress={held} />
         )}
       </Pressable>
       {caption}

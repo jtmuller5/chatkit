@@ -130,6 +130,12 @@ base64 chunks) streamed to a transcriber speaking OpenAI's realtime transcriptio
 builds everywhere: a Java module recording with `AudioRecord`, the permission asked on
 first use. Where it is missing (the Mac, iOS) `micListen` is undefined and there is no mic.
 
+### Links (0.11.2)
+
+An address written with its scheme (`https://…`, `http://100.64.0.1:3000`) is a link, in a
+reply and in the person's own message. Tapping a link opens it, and holding a link opens the
+message's menu. `README.md` and `www.example.com` stay plain text, and so does an address in code.
+
 ### What keeps it fast (0.10.0)
 
 - Typing and dictating redraw the composer only: the conversation (`Feed`) is memoized,

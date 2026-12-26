@@ -1,5 +1,5 @@
 import React from 'react';
-import {FlatList, Text} from 'react-native';
+import {FlatList, Linking, Text} from 'react-native';
 import {GitFork} from 'lucide-react-native';
 import {act, create, ReactTestRenderer} from 'react-test-renderer';
 
@@ -1121,4 +1121,27 @@ test('a completion can show a face', () => {
   expect(texts(tree)).toContain('face');
   act(() => byLabel(tree, '@Max').props.onPress());
   expect(tree.root.findAll(n => n.props.value === 'Hey @Max ').length).toBeGreaterThan(0);
+});
+
+test('a bare web address is a link, in a reply and in your own message; a file name is not', () => {
+  const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  const links = (tree: ReactTestRenderer) => tree.root.findAllByType(Text).filter(n => n.props.accessibilityRole === 'link');
+  const {tree} = mount({
+    items: messageItems([
+      {id: '1', role: 'user', text: 'Is https://a.com/x_(y), up? See README.md'},
+      {id: '2', role: 'assistant', text: 'It is on: **http://100.77.220.87:4817** (Tailscale on). See README.md, //x.com and `https://code.com`.'},
+    ]),
+  }, {copy: jest.fn()});
+  const found = links(tree);
+  expect(found).toHaveLength(2);
+  for (const n of found) act(() => n.props.onPress());
+  expect(open.mock.calls.map(c => c[0]).sort()).toEqual(['http://100.77.220.87:4817', 'https://a.com/x_(y)']);
+  // Held, a link is the message: its menu opens, whose copy of the reply has no live links.
+  open.mockClear();
+  const reply = found.find(n => !String(n.props.children).includes('a.com'))!;
+  act(() => reply.props.onLongPress());
+  expect(texts(tree)).toContain('Copy');
+  expect(links(tree)).toHaveLength(2);
+  expect(open).not.toHaveBeenCalled();
+  open.mockRestore();
 });
