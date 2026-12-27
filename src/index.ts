@@ -6,6 +6,7 @@ export type {ChatViewProps} from './ChatView';
 export {Composer} from './Composer';
 export {MessageBubble} from './MessageBubble';
 export type {Anchor} from './MessageBubble';
+export {sentLabel} from './Times';
 export {MessageMenu, builtInActions} from './MessageMenu';
 export {effortName, ModelPicker, modelName} from './ModelPicker';
 export {ModelLogo, modelMaker} from './ModelLogo';

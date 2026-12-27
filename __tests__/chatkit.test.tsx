@@ -3,7 +3,7 @@ import {FlatList, Linking, Text} from 'react-native';
 import {GitFork} from 'lucide-react-native';
 import {act, create, ReactTestRenderer} from 'react-test-renderer';
 
-import {useGatewayChat, markdownBlocks, realtimeListen, ListenEvents, answerText, Attachment, ChatMessage, ChatModel, ChatProvider, ChatQuestion, QuestionCard, questionsFrom, ChatServices, ChatStep, ChatView, elapsedLabel, messageContent, messageItems, modelMaker, modelName, parseStream, StepActivity, StepGroupTile, StepPanel, stepsMadeOf} from '../src';
+import {useGatewayChat, markdownBlocks, realtimeListen, ListenEvents, answerText, Attachment, ChatMessage, ChatModel, ChatProvider, ChatQuestion, QuestionCard, questionsFrom, ChatServices, ChatStep, ChatView, elapsedLabel, messageContent, messageItems, modelMaker, modelName, parseStream, sentLabel, StepActivity, StepGroupTile, StepPanel, stepsMadeOf} from '../src';
 
 const MODELS: ChatModel[] = [
   {id: 'role:smart', label: 'GLM · the smart role', short: 'GLM', group: 'Roles'},
@@ -1171,3 +1171,58 @@ test('a bare web address is a link, in a reply and in your own message; a file n
   expect(open).not.toHaveBeenCalled();
   open.mockRestore();
 });
+
+test('pulling the chat left shows when each message was sent, and letting go hides it', () => {
+  jest.useFakeTimers();
+  const now = Math.floor(Date.now() / 1000);
+  const {tree} = mount({items: messageItems([{...MESSAGES[0], at: now}, MESSAGES[1]])});
+  const time = sentLabel(now).time;
+  const pull = pullable(tree);
+  expect(texts(tree)).not.toContain(time);
+
+  // Down the list, or to the right: the list's own drag.
+  expect(pull.claims(-20, 60)).toBe(false);
+  expect(pull.claims(40, 0)).toBe(false);
+
+  const before = mockMarkdownRenders;
+  expect(pull.claims(-40, 5)).toBe(true);
+  pull.grant();
+  expect(texts(tree).filter(x => x === time)).toHaveLength(1); // the one with no time says nothing
+  expect(mockMarkdownRenders).toBe(before);
+  pull.release();
+  act(() => jest.advanceTimersByTime(3000));
+  expect(texts(tree)).not.toContain(time);
+  jest.useRealTimers();
+});
+
+test('a chat with no times does not move', () => {
+  const {tree} = mount();
+  expect(pullable(tree).claims(-60, 0)).toBe(false);
+});
+
+test('a time names its day unless it was today', () => {
+  const now = new Date(2026, 0, 1, 12, 0);
+  const at = (...d: [number, number, number, number, number]) => sentLabel(new Date(...d).getTime() / 1000, now);
+  expect(at(2026, 0, 1, 0, 5)).toEqual({time: '12:05 AM'});
+  expect(at(2025, 11, 31, 15, 42)).toEqual({day: 'Yesterday', time: '3:42 PM'});
+  expect(at(2025, 11, 3, 12, 0)).toEqual({day: "Dec 3 '25", time: '12:00 PM'});
+});
+
+/** The view that takes the sideways pull, moved by hand: one finger from (200, 300). */
+function pullable(tree: ReactTestRenderer) {
+  const view = tree.root.findAll(n => typeof n.type === 'string' && !!n.props.onMoveShouldSetResponderCapture)[0];
+  let clock = 1;
+  const event = (dx: number, dy: number, from = {x: 200, y: 300}) => {
+    const t = ++clock;
+    const bank = [{touchActive: true, startPageX: 200, startPageY: 300, startTimeStamp: 1, currentPageX: 200 + dx, currentPageY: 300 + dy, currentTimeStamp: t, previousPageX: from.x, previousPageY: from.y, previousTimeStamp: t - 1}];
+    return {nativeEvent: {touches: [{}], timestamp: t}, persist() {}, touchHistory: {touchBank: bank, numberActiveTouches: 1, indexOfSingleActiveTouch: 0, mostRecentTimeStamp: t}};
+  };
+  return {
+    claims: (dx: number, dy: number) => {
+      view.props.onStartShouldSetResponderCapture(event(0, 0));
+      return view.props.onMoveShouldSetResponderCapture(event(dx, dy));
+    },
+    grant: () => act(() => void view.props.onResponderGrant(event(-40, 0))),
+    release: () => act(() => void view.props.onResponderRelease(event(-40, 0))),
+  };
+}

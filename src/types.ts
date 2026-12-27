@@ -37,6 +37,8 @@ export type ChatMessage = {
   files?: {name: string}[];
   /** Who wrote it, over a reply. Left out in a chat with one model. */
   author?: ChatAuthor;
+  /** When it was sent, in unix seconds: shown when the conversation is pulled left. */
+  at?: number;
   /** A small line under the message: the model that answered, a time. */
   caption?: string;
   /** The turn failed; the text says why. */

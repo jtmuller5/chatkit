@@ -140,6 +140,13 @@ first use. Where it is missing (the Mac, iOS) `micListen` is undefined and there
   every frame of the slide. It needs Android 11 and no setup. An app without `chatkit-mic`
   gets the jump.
 
+### When a message was sent: `at` (0.12.0)
+
+Give a message `at` (unix seconds). Pulling the chat to the left slides every row over and
+shows each message's time at the right edge, with the day over the time when the message is
+not from today. A tall message repeats its time down its side. Letting go slides the rows back. A chat where no message has `at` does not
+move.
+
 ### Links (0.11.2)
 
 An address written with its scheme (`https://…`, `http://100.64.0.1:3000`) is a link, in a

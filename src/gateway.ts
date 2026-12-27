@@ -206,6 +206,7 @@ export function useGatewayChat({baseUrl, app, model, system, read = readAttachme
         id: `u${stamp}`,
         role: 'user',
         text,
+        at: Date.now() / 1000,
         images: attachments.filter(a => a.kind === 'image').map(a => ({uri: a.uri})),
         files: attachments.filter(a => a.kind === 'file').map(a => ({name: a.name})),
       };
@@ -218,6 +219,7 @@ export function useGatewayChat({baseUrl, app, model, system, read = readAttachme
       // The reply is patched where it is in the conversation as it is now, so a message
       // queued while this one streams (and its own reply) stays.
       const paint = (patch: Partial<ChatMessage>) => {
+        reply.at ??= Date.now() / 1000; // when its first words came
         const now = {...reply, text: said, ...patch};
         const at = log.current.findIndex(m => m.id === reply.id);
         if (at >= 0) return show(log.current.map((m, i) => (i === at ? now : m)));

@@ -9,6 +9,7 @@ import {effortName, ModelPicker, modelName} from './ModelPicker';
 import {ModelLogo} from './ModelLogo';
 import {Sheet} from './Sheet';
 import {useKit} from './theme';
+import {PulledRow, PullForTimes} from './Times';
 import type {Attachment, Branched, ChatAuthor, ChatEffort, ChatItem, ChatMessage, ChatModel, Completion, MessageAction} from './types';
 
 export type ChatViewProps = {
@@ -88,7 +89,7 @@ export type ChatViewProps = {
   chatKey?: string;
 };
 
-type Unsent = {id: string; text: string; attachments: Attachment[]; error: string};
+type Unsent = {id: string; text: string; attachments: Attachment[]; error: string; at: number};
 // Kept for the life of the app, not on disk: a restart drops them.
 const DRAFTS = new Map<string, string>();
 const UNSENT = new Map<string, Unsent[]>();
@@ -223,7 +224,7 @@ export function ChatView({
 
   const data = useMemo(() => {
     const all: ChatItem[] = sent ? [...items, {kind: 'message', message: sent}] : [...items];
-    for (const u of unsent) all.push({kind: 'message', message: bubble(u.id, u.text, u.attachments, {sendError: u.error})});
+    for (const u of unsent) all.push({kind: 'message', message: bubble(u.id, u.text, u.attachments, {sendError: u.error, at: u.at})});
     return all.reverse();
   }, [items, sent, unsent]);
   const offered = useMemo(() => completions?.(draft) ?? [], [completions, draft]);
@@ -290,8 +291,9 @@ export function ChatView({
   const sends = useRef(0);
   const deliver = async (text: string, attachments: Attachment[]) => {
     const mine = ++sends.current;
+    const at = Date.now() / 1000;
     setFailed(null);
-    setSent(bubble('sending', text, attachments, {pending: true}));
+    setSent(bubble('sending', text, attachments, {pending: true, at}));
     follow();
     try {
       await onSend({text, attachments});
@@ -302,7 +304,7 @@ export function ChatView({
       if (chatKey) {
         // Nothing was sent. The message stays in the list, marked, with the reason
         // under it and a way to send it again.
-        UNSENT.set(chatKey, [...(UNSENT.get(chatKey) ?? []), {id: `unsent-${++unsentNo}`, text, attachments, error: why}]);
+        UNSENT.set(chatKey, [...(UNSENT.get(chatKey) ?? []), {id: `unsent-${++unsentNo}`, text, attachments, error: why, at}]);
         redraw();
         return;
       }
@@ -531,13 +533,17 @@ const Feed = memo(function Feed({list, data, busy, working, onHold, unsentAction
   const renderItem = useCallback(
     ({item}: {item: ChatItem}) =>
       item.kind === 'message' ? (
-        <Row message={item.message} onHold={onHold} unsentActions={unsentActions} />
+        <PulledRow at={item.message.at}>
+          <Row message={item.message} onHold={onHold} unsentActions={unsentActions} />
+        </PulledRow>
       ) : (
-        <>{item.render()}</>
+        <PulledRow>{item.render()}</PulledRow>
       ),
     [onHold, unsentActions],
   );
+  const timed = useMemo(() => data.some(it => it.kind === 'message' && !!it.message.at), [data]);
   return (
+    <PullForTimes enabled={timed}>
     <FlatList
       ref={list}
       data={data}
@@ -564,9 +570,10 @@ const Feed = memo(function Feed({list, data, busy, working, onHold, unsentAction
       // The feed has the composer tile's edges: the same 10 px gutter, and the rows
       // add none of their own (2026-12-03).
       contentContainerStyle={FEED_PAD}
-      ListHeaderComponent={busy ? <Working label={working} /> : null}
+      ListHeaderComponent={busy ? <PulledRow><Working label={working} /></PulledRow> : null}
       renderItem={renderItem}
     />
+    </PullForTimes>
   );
 });
 
