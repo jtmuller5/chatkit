@@ -3,6 +3,8 @@ import {FlatList, Linking, Text} from 'react-native';
 import {GitFork} from 'lucide-react-native';
 import {act, create, ReactTestRenderer} from 'react-test-renderer';
 
+import {steadyHeight} from '../src/Layer';
+
 import {useGatewayChat, markdownBlocks, realtimeListen, ListenEvents, answerText, Attachment, ChatMessage, ChatModel, ChatProvider, ChatQuestion, QuestionCard, questionsFrom, ChatServices, ChatStep, ChatView, elapsedLabel, messageContent, messageItems, modelMaker, modelName, parseStream, sentLabel, StepActivity, StepGroupTile, StepPanel, stepsMadeOf} from '../src';
 
 const MODELS: ChatModel[] = [
@@ -1262,3 +1264,11 @@ function pullable(tree: ReactTestRenderer) {
     release: () => act(() => void view.props.onResponderRelease(event(-40, 0))),
   };
 }
+
+test('a layer keeps its height when its window says a bar less, and follows a keyboard', () => {
+  expect(steadyHeight(0, 818)).toBe(818); // the first
+  expect(steadyHeight(818, 866)).toBe(866); // the window's own
+  expect(steadyHeight(866, 818)).toBe(866); // back to the first: a sheet would jump
+  expect(steadyHeight(866, 560)).toBe(560); // a keyboard
+  expect(steadyHeight(560, 866)).toBe(866); // and gone again
+});
