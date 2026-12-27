@@ -208,6 +208,14 @@ export function markdownBlocks(text: string): string[] {
 export const PARSER = MarkdownIt({typographer: true, linkify: true});
 PARSER.linkify.set({fuzzyLink: false, fuzzyEmail: false});
 PARSER.linkify.add('//', null as never);
+// Models like to end the bold before an address and to start it again for the colon after it:
+// `**Open** http://x.test**:** now`. By the rules of Markdown the second pair is not bold but
+// plain asterisks. There is nothing to see in a bold colon: only the mark itself is drawn.
+type Tokens = {type: string; content: string; children: Tokens | null}[];
+PARSER.core.ruler.after('inline', 'bold_marks', ((state: {tokens: Tokens}) => {
+  for (const block of state.tokens)
+    for (const x of block.children ?? []) if (x.type === 'text') x.content = x.content.replace(/\*\*([:;,.!?]+)\*\*/g, '$1');
+}) as never);
 const IMAGE_HANDLERS = ['data:image/png;base64', 'data:image/gif;base64', 'data:image/jpeg;base64', 'https://', 'http://'];
 const MORE = <Text key="dotdotdot">...</Text>;
 // Not in the library's typings, though it takes both.
