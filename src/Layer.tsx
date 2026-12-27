@@ -39,6 +39,7 @@ export function LayerHost() {
       hosts.delete(h);
     };
   }, []);
+  if (Platform.OS === 'android') return <Measure />;
   if (Platform.OS !== 'macos') return null;
   return (
     <>
@@ -54,33 +55,52 @@ export function LayerHost() {
 /** More than the bars of the system take, less than a keyboard does. */
 const BARS = 120;
 
-/** The height to draw a layer at, when it was [now] and its window says [told]. */
-export const steadyHeight = (now: number, told: number) => (told < now && now - told < BARS ? now : told);
+/** The height to draw a layer at, when a full one here is [full] and its window says [told]. */
+export const steadyHeight = (full: number, told: number) => (told < full && full - told < BARS ? full : told);
+
+/** The full height at each size of the window (a folded or turned phone has another). */
+const full = new Map<string, number>();
+const useWindowKey = () => {
+  const {width, height} = useWindowDimensions();
+  return `${width}x${height}`;
+};
+const learn = (window: string, height: number) => full.set(window, Math.max(full.get(window) ?? 0, height));
 
 /**
- * AS HIGH AS ITS WINDOW IS, AND THAT ALONE. On Android a Modal starts at the height of the screen
- * less its bars, then gets its window's own. When the page under it is drawn again React Native
- * can go back to that first height for a moment, and what stands at the bottom, a sheet, jumps up
- * by the height of a bar (Party's settings sheet, 2026-12-27). So a height that is a bar's worth
- * smaller is not followed. A keyboard's is, and a turned or folded phone starts again.
+ * AS HIGH AS ITS WINDOW, FROM THE START. On Android a Modal is laid out at the height of the screen
+ * less its bars, and told its window's own height only when JavaScript has time: up to two seconds
+ * later on a busy page. A page drawn again under it can also bring the first height back. Each time
+ * what stands at the bottom, a sheet, moved by a bar's height under your finger (Party's settings
+ * sheet, 2026-12-27). So the full height is known before (the app's own, from `LayerHost`, and any
+ * layer's before this one), and one that is only bars smaller is not followed. A keyboard's is.
  */
 function Steady({children}: {children: React.ReactNode}) {
-  const {width, height: screen} = useWindowDimensions();
-  const window = `${width}x${screen}`;
-  const [is, setIs] = useState({window, height: 0});
-  const height = is.window === window ? is.height : 0;
+  const window = useWindowKey();
+  const [told, setTold] = useState({window, height: 0});
+  const known = full.get(window) ?? 0;
+  const height = told.window === window && told.height ? steadyHeight(known, told.height) : known;
   return (
     <View
       style={{flex: 1}}
       onLayout={e => {
-        const told = e.nativeEvent.layout.height;
-        setIs(was => {
-          const next = was.window === window ? steadyHeight(was.height, told) : told;
-          return was.window === window && was.height === next ? was : {window, height: next};
-        });
+        const h = e.nativeEvent.layout.height;
+        learn(window, h);
+        setTold({window, height: h});
       }}>
       <View style={height ? {position: 'absolute', left: 0, right: 0, top: 0, height} : {flex: 1}}>{children}</View>
     </View>
+  );
+}
+
+/** Measures the app behind its content, so that the first layer of all has its height too. */
+function Measure() {
+  const window = useWindowKey();
+  return (
+    <View
+      pointerEvents="none"
+      style={{position: 'absolute', left: 0, right: 0, top: 0, bottom: 0}}
+      onLayout={e => learn(window, e.nativeEvent.layout.height)}
+    />
   );
 }
 
