@@ -212,6 +212,28 @@ test('attachments are staged, shown, removable, and sent', async () => {
   expect(onSend).toHaveBeenCalledWith({text: '', attachments: [doc]});
 });
 
+test('the attach sheet is gone the moment a picker opens, and what lands meanwhile is kept', async () => {
+  let done: (a: Attachment[]) => void = () => {};
+  let drop: (a: Attachment[]) => void = () => {};
+  const services: ChatServices = {
+    pickImages: () => new Promise(r => { done = r; }),
+    pickFiles: async () => [],
+    receiveContent: (_, add) => { drop = add; return () => {}; },
+  };
+  const {tree} = mount({}, services);
+  act(() => byLabel(tree, 'Attach').props.onPress());
+  expect(texts(tree)).toContain('Choose from gallery');
+  act(() => byLabel(tree, 'Choose from gallery').props.onPress());
+  expect(texts(tree)).not.toContain('Choose from gallery'); // no timer has run
+  act(() => drop([{kind: 'image', uri: 'content://shot', name: 'shot.png'}]));
+  await act(async () => done([{kind: 'image', uri: 'content://1', name: '1.jpg'}]));
+  expect(has(tree, 'Remove shot.png')).toBe(true);
+  expect(has(tree, 'Remove 1.jpg')).toBe(true);
+  act(() => byLabel(tree, 'Remove shot.png').props.onPress());
+  expect(has(tree, 'Remove shot.png')).toBe(false);
+  expect(has(tree, 'Remove 1.jpg')).toBe(true);
+});
+
 test('one way to attach needs no menu, and none means no button', async () => {
   const picked: Attachment = {kind: 'file', uri: 'file:///x', name: 'x'};
   const {tree} = mount({}, {pickFiles: async () => [picked]});

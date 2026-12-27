@@ -1,5 +1,5 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {"baseUrl": ".", "paths": {"chatkit": ["../src"]}},
-  "include": ["index.ts"]
+  "include": ["index.ts", "photos.ts"]
 }

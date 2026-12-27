@@ -94,3 +94,5 @@ export const mic: Microphone | undefined = native && {
 export function micListen(url: string, options: Omit<RealtimeOptions, 'url' | 'mic'> = {}): ChatServices['listen'] {
   return mic && url ? realtimeListen({...options, url, mic}) : undefined;
 }
+
+export {pickPhotos, smallerPhoto} from './photos';

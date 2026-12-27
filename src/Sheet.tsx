@@ -38,19 +38,29 @@ export function Sheet({
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
+  // Mounted in the render that opens it, not one later.
+  if (open && !mounted) setMounted(true);
+
+  // THE SLIDE STARTS WHEN THE SHEET IS ON SCREEN AND MEASURED (0.13.0). Started with the
+  // tap, its clock ran while Android was still making the Modal's window, and it set off
+  // from a screen's height down: a short sheet was nowhere for most of it, then jumped in.
+  const measured = height > 0;
   useEffect(() => {
+    if (!mounted) return;
     if (open) {
-      setMounted(true);
+      if (!measured) return;
       drag.setValue(0);
-      Animated.timing(progress, {toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: native}).start(({finished}) => {
+      Animated.timing(progress, {toValue: 1, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: native}).start(({finished}) => {
         if (finished && Platform.OS === 'android') raiseKeyboard();
       });
     } else {
-      Animated.timing(progress, {toValue: 0, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: native}).start(({finished}) => {
-        if (finished) setMounted(false);
+      Animated.timing(progress, {toValue: 0, duration: 180, easing: Easing.in(Easing.cubic), useNativeDriver: native}).start(({finished}) => {
+        if (!finished) return;
+        setMounted(false);
+        setHeight(0); // measured again next time, when its window is up
       });
     }
-  }, [open, progress, drag]);
+  }, [open, mounted, measured, native, progress, drag]);
 
   const pan = useRef(
     PanResponder.create({

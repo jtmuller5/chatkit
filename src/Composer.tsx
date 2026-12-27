@@ -1,8 +1,9 @@
 import React, {type ReactNode, memo, useEffect, useRef, useState} from 'react';
-import {Animated, AppState, Easing, Image, Platform, Pressable, ScrollView, Text, TextInput, View} from 'react-native';
+import {Animated, AppState, Easing, Platform, Pressable, ScrollView, Text, TextInput, View} from 'react-native';
 import {ArrowUp, Camera, FileText, Images, Mic, Paperclip, Plus, SlidersHorizontal, X} from 'lucide-react-native';
 
 import {Sheet, SheetRow} from './Sheet';
+import {StagedPicture} from './StagedPicture';
 import {useKit} from './theme';
 import {WorkingBorder} from './WorkingBorder';
 import type {Attachment} from './types';
@@ -61,6 +62,7 @@ export const Composer = memo(function Composer({
 }) {
   const {theme: t, services} = useKit();
   const [menu, setMenu] = useState(false);
+  const [sheetNo, setSheetNo] = useState(0);
   const ways = [
     services.pickImages && {icon: Images, label: 'Choose from gallery', run: services.pickImages},
     services.pickFiles && {icon: Paperclip, label: 'Choose files', run: services.pickFiles},
@@ -85,15 +87,26 @@ export const Composer = memo(function Composer({
   const shown = dictation.shown;
 
   const add = async (run: () => Promise<Attachment[]>) => {
-    setMenu(false);
     try {
       const picked = await run();
-      if (picked.length) onAttachments([...attachments, ...picked]);
+      // The newest list: a screenshot may have been dropped in while the picker was open.
+      if (picked.length) latest.current.onAttachments([...latest.current.attachments, ...picked]);
     } catch {
       // Cancelled, or the picker refused: nothing staged.
     }
   };
-  const remove = (a: Attachment) => onAttachments(attachments.filter(x => x !== a));
+  /**
+   * From the sheet, the picker opens at once and the sheet goes AT ONCE, not sliding: the
+   * picker pauses the app, which stops native animations where they are, so a sliding
+   * sheet stood half closed behind the picker and finished only on the way back. A new
+   * key drops it without its slide.
+   */
+  const choose = (run: () => Promise<Attachment[]>) => {
+    setMenu(false);
+    setSheetNo(n => n + 1);
+    add(run);
+  };
+  const remove = (a: Attachment) => latest.current.onAttachments(latest.current.attachments.filter(x => x !== a));
 
   const images = attachments.filter(a => a.kind === 'image');
   const files = attachments.filter(a => a.kind === 'file');
@@ -128,12 +141,7 @@ export const Composer = memo(function Composer({
       {images.length > 0 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{marginBottom: 8}} contentContainerStyle={{gap: 8, paddingTop: 4, paddingRight: 4}}>
           {images.map((img, i) => (
-            <View key={`${img.uri}-${i}`}>
-              <Image source={{uri: img.uri}} style={{width: 64, height: 64, borderRadius: 10, backgroundColor: t.surface}} />
-              <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${img.name}`} hitSlop={8} onPress={() => remove(img)} style={{position: 'absolute', top: -4, right: -4, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: t.text}}>
-                <X color={t.bg} size={13} strokeWidth={3} />
-              </Pressable>
-            </View>
+            <StagedPicture key={`${img.uri}-${i}`} picture={img} onRemove={remove} />
           ))}
         </ScrollView>
       )}
@@ -197,9 +205,9 @@ export const Composer = memo(function Composer({
           {stop ? <View style={{width: 13, height: 13, borderRadius: 2, backgroundColor: t.bg}} /> : <ArrowUp color={t.onAccent} size={21} strokeWidth={2.5} />}
         </Pressable>
       </View>
-      <Sheet open={menu} onClose={() => setMenu(false)}>
+      <Sheet key={sheetNo} open={menu} onClose={() => setMenu(false)}>
         {ways.map(w => (
-          <SheetRow key={w.label} icon={w.icon} label={w.label} onPress={() => add(w.run)} />
+          <SheetRow key={w.label} icon={w.icon} label={w.label} onPress={() => choose(w.run)} />
         ))}
       </Sheet>
     </View>

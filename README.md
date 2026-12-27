@@ -147,6 +147,23 @@ shows each message's time at the right edge, with the day over the time when the
 not from today. A tall message repeats its time down its side. Letting go slides the rows back. A chat where no message has `at` does not
 move.
 
+### Attaching pictures (0.13.0, chatkit-mic 1.3.0)
+
+```tsx
+import {pickPhotos, smallerPhoto} from 'chatkit-mic';   // Android only
+services={{pickImages: pickPhotos, ...}}
+const small = await smallerPhoto(attachment);           // at most 2000 px, for sending
+```
+
+`pickPhotos` opens Android's own photo picker (a file browser before Android 13) and answers
+with where the pictures are and a `thumb` of each, reading no photo, so they show as soon as it closes. A picker
+that resizes first keeps the person waiting on every photo. An app that wants smaller uploads
+calls `smallerPhoto` when a picture is staged, and again when sending, which waits for the same
+work. GIFs and pictures already small enough are left alone.
+
+The sheet's slide starts once Android has put it on screen, and choosing a picker drops the
+sheet at once: native animations stop while another app is in front.
+
 ### GIFs (chatkit-mic 1.2.0)
 
 A GIF plays wherever the app draws a picture with React Native's `Image`: in a message, in

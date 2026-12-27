@@ -6,6 +6,8 @@ export type Attachment = {
   kind: 'image' | 'file';
   /** Where it is on the device (file://, content://) or the web. */
   uri: string;
+  /** A small copy of a picture, drawn while it waits to be sent: a photo is slow to read. */
+  thumb?: string;
   name: string;
   mime?: string;
   size?: number;
