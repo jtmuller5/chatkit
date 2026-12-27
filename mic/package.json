@@ -1,7 +1,7 @@
 {
   "name": "chatkit-mic",
-  "version": "1.1.0",
-  "description": "chatkit's native parts on Android: the microphone for dictation (16 kHz PCM in 100 ms chunks), and the chat moving down with a closing keyboard. Kept out of chatkit so chatkit builds everywhere.",
+  "version": "1.2.0",
+  "description": "chatkit's native parts on Android: the microphone for dictation (16 kHz PCM in 100 ms chunks), the chat moving down with a closing keyboard, and GIFs that play. Kept out of chatkit so chatkit builds everywhere.",
   "main": "index.ts",
   "types": "index.ts",
   "files": ["index.ts", "android/build.gradle", "android/src", "README.md"],

@@ -3,6 +3,15 @@ apply plugin: 'com.android.library'
 
 def rootExt(name, fallback) { rootProject.ext.has(name) ? rootProject.ext.get(name) : fallback }
 
+// React Native's Image shows a GIF as a still unless the app carries Fresco's GIF decoder.
+// Its version has to be the Fresco that React Native itself was built with, so it is read
+// from the app's own copy of React Native.
+def frescoVersion() {
+    def catalog = rootProject.file('../node_modules/react-native/gradle/libs.versions.toml')
+    def found = catalog.exists() ? (catalog.text =~ /(?m)^fresco\s*=\s*"([^"]+)"/) : null
+    found?.find() ? found.group(1) : '3.6.0'
+}
+
 android {
     namespace "com.chatkitmic"
     compileSdkVersion rootExt('compileSdkVersion', 36)
@@ -24,4 +33,5 @@ repositories {
 dependencies {
     implementation 'com.facebook.react:react-android'
     implementation 'androidx.core:core:1.13.1'
+    implementation "com.facebook.fresco:animated-gif:${frescoVersion()}"
 }

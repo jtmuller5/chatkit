@@ -147,6 +147,13 @@ shows each message's time at the right edge, with the day over the time when the
 not from today. A tall message repeats its time down its side. Letting go slides the rows back. A chat where no message has `at` does not
 move.
 
+### GIFs (chatkit-mic 1.2.0)
+
+A GIF plays wherever the app draws a picture with React Native's `Image`: in a message, in
+the composer, under a step, and in the app's own viewer. On Android that needs a decoder
+React Native leaves out, so `chatkit-mic` brings it. An app without `chatkit-mic` shows the
+first frame.
+
 ### Links (0.11.2)
 
 An address written with its scheme (`https://…`, `http://100.64.0.1:3000`) is a link, in a
