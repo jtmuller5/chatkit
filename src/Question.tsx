@@ -2,6 +2,7 @@ import React, {useRef, useState} from 'react';
 import {Pressable, Text, TextInput, View} from 'react-native';
 import {Check} from 'lucide-react-native';
 
+import {LinkedText} from './Markdown';
 import {useKit} from './theme';
 import type {ChatQuestion, ChatStep, QuestionAnswers} from './types';
 
@@ -86,7 +87,7 @@ export function QuestionCard({
                 {q.header.toUpperCase()}
               </Text>
             )}
-            <Text style={{color: t.text, fontSize: 16, fontWeight: '600', lineHeight: 22, marginBottom: 6}}>{q.question}</Text>
+            <LinkedText text={q.question} linkColor={t.accent} style={{fontWeight: '600', marginBottom: 6}} />
             {q.multiSelect && !locked && <Text style={{color: t.muted, fontSize: 13, marginBottom: 4}}>Choose any that apply</Text>}
             {q.options.map(o => (
               <Choice key={o.label} label={o.label} description={o.description} on={isOn(o.label)} square={!!q.multiSelect} disabled={locked} onPress={() => pick(q, o.label)} />
@@ -171,9 +172,7 @@ function Choice({label, description, on, square, disabled, onPress}: {label: str
           {label}
         </Text>
         {!!description && (
-          <Text numberOfLines={3} style={{color: t.muted, fontSize: 13, marginTop: 2, lineHeight: 18}}>
-            {description}
-          </Text>
+          <LinkedText text={description} linkColor={t.accent} numberOfLines={3} style={{color: t.muted, fontSize: 13, marginTop: 2, lineHeight: 18}} />
         )}
       </View>
     </Pressable>

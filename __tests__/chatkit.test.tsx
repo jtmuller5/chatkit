@@ -1149,6 +1149,20 @@ test('a completion can show a face', () => {
   expect(tree.root.findAll(n => n.props.value === 'Hey @Max ').length).toBeGreaterThan(0);
 });
 
+test('a web address in a question is a link, and tapping it picks nothing', () => {
+  const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  const onAnswer = jest.fn();
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(<QuestionCard questions={[{question: 'Is http://100.77.220.87:4817 right?', options: [{label: 'Yes', description: 'As on https://a.com/b.'}, {label: 'No'}]}]} onAnswer={onAnswer} />);
+  });
+  for (const n of tree.root.findAllByType(Text).filter(x => x.props.accessibilityRole === 'link')) act(() => n.props.onPress());
+  expect(open.mock.calls.map(c => c[0])).toEqual(['http://100.77.220.87:4817', 'https://a.com/b']);
+  expect(onAnswer).not.toHaveBeenCalled();
+  open.mockRestore();
+  act(() => tree.unmount());
+});
+
 test('a bare web address is a link, in a reply and in your own message; a file name is not', () => {
   const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
   const links = (tree: ReactTestRenderer) => tree.root.findAllByType(Text).filter(n => n.props.accessibilityRole === 'link');

@@ -12,7 +12,7 @@ export {effortName, ModelPicker, modelName} from './ModelPicker';
 export {ModelLogo, modelMaker} from './ModelLogo';
 export type {Maker} from './logos';
 export {Sheet, SheetHeading, SheetRow} from './Sheet';
-export {Markdown, markdownBlocks} from './Markdown';
+export {LinkedText, Markdown, markdownBlocks, PARSER as markdownParser} from './Markdown';
 export {QuestionCard, answerText, questionsFrom} from './Question';
 export {StepActivity, StepGroupTile, StepPanel, StepSheet, StepTile, elapsedLabel, stepIcon, stepsMadeOf} from './Steps';
 export type {StepView} from './Steps';

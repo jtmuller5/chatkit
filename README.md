@@ -154,11 +154,12 @@ the composer, under a step, and in the app's own viewer. On Android that needs a
 React Native leaves out, so `chatkit-mic` brings it. An app without `chatkit-mic` shows the
 first frame.
 
-### Links (0.11.2)
+### Links (0.11.2, in questions since 0.12.2)
 
 An address written with its scheme (`https://…`, `http://100.64.0.1:3000`) is a link, in a
-reply and in the person's own message. Tapping a link opens it, and holding a link opens the
+reply, in the person's own message, and in a question card's question and descriptions. Tapping a link opens it, and holding a link opens the
 message's menu. `README.md` and `www.example.com` stay plain text, and so does an address in code.
+`LinkedText` and `markdownParser` are exported, for the app's own text.
 
 ### What keeps it fast (0.10.0)
 

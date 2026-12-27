@@ -1,5 +1,5 @@
 import React, {memo, useCallback, useMemo, useRef, useState} from 'react';
-import {Linking, Platform, StyleSheet, Text} from 'react-native';
+import {Linking, Platform, StyleProp, StyleSheet, Text, TextStyle} from 'react-native';
 import MarkdownDisplay, {MarkdownIt, type ASTNode, type RenderRules} from 'react-native-markdown-display';
 import {Copy, Share2} from 'lucide-react-native';
 
@@ -99,8 +99,24 @@ export const Markdown = memo(function Markdown({text, small, codeMenu = true, on
   );
 });
 
-/** The person's own words, drawn as typed, with the web addresses in them as links. */
-export const LinkedText = memo(function LinkedText({text, onLongPress}: {text: string; onLongPress?: () => void}) {
+/**
+ * Words drawn as typed, with the web addresses in them as links: a person's own message, a
+ * question. By default they look as in a message; [style] is on top of that.
+ */
+export const LinkedText = memo(function LinkedText({
+  text,
+  onLongPress,
+  style,
+  linkColor,
+  numberOfLines,
+}: {
+  text: string;
+  onLongPress?: () => void;
+  style?: StyleProp<TextStyle>;
+  /** Without it a link is only underlined. */
+  linkColor?: string;
+  numberOfLines?: number;
+}) {
   const t = useChatTheme();
   const parts = useMemo(() => {
     const out: React.ReactNode[] = [];
@@ -108,7 +124,7 @@ export const LinkedText = memo(function LinkedText({text, onLongPress}: {text: s
     for (const m of PARSER.linkify.match(text) ?? []) {
       if (m.index > at) out.push(text.slice(at, m.index));
       out.push(
-        <Text key={m.index} style={{textDecorationLine: 'underline'}} {...linkProps(m.url, onLongPress)}>
+        <Text key={m.index} style={{textDecorationLine: 'underline', ...(linkColor ? {color: linkColor} : {})}} {...linkProps(m.url, onLongPress)}>
           {m.raw}
         </Text>,
       );
@@ -117,8 +133,12 @@ export const LinkedText = memo(function LinkedText({text, onLongPress}: {text: s
     if (!out.length) return text;
     if (at < text.length) out.push(text.slice(at));
     return out;
-  }, [text, onLongPress]);
-  return <Text style={{color: t.text, fontSize: 16, lineHeight: 22}}>{parts}</Text>;
+  }, [text, onLongPress, linkColor]);
+  return (
+    <Text numberOfLines={numberOfLines} style={[{color: t.text, fontSize: 16, lineHeight: 22}, style]}>
+      {parts}
+    </Text>
+  );
 });
 
 const linkProps = (url: string, onLongPress?: () => void) => ({
@@ -185,7 +205,7 @@ export function markdownBlocks(text: string): string[] {
 //
 // Bare addresses are links only with their scheme (https://…): guessing at the rest makes
 // links of README.md and chat.py, whose endings are also countries.
-const PARSER = MarkdownIt({typographer: true, linkify: true});
+export const PARSER = MarkdownIt({typographer: true, linkify: true});
 PARSER.linkify.set({fuzzyLink: false, fuzzyEmail: false});
 PARSER.linkify.add('//', null as never);
 const IMAGE_HANDLERS = ['data:image/png;base64', 'data:image/gif;base64', 'data:image/jpeg;base64', 'https://', 'http://'];
