@@ -91,6 +91,41 @@ test('a send that fails puts the words back and says why', async () => {
   expect(texts(tree)).toContain('The server is down');
 });
 
+test('reading back, a button goes to your previous message, then the one before', () => {
+  jest.useFakeTimers();
+  const say = (id: string, role: 'user' | 'assistant') => ({kind: 'message' as const, message: {id, role, text: id}});
+  const step = {kind: 'custom' as const, key: 'steps', render: () => null};
+  const {tree} = mount({items: [say('q1', 'user'), say('a1', 'assistant'), say('q2', 'user'), step, say('a2', 'assistant')]});
+  const feed = tree.root.findByType(FlatList);
+  const to = jest.spyOn(feed.instance as FlatList, 'scrollToIndex').mockImplementation(() => {});
+  const data = feed.props.data; // newest first: a2, steps, q2, a1, q1
+  const show = (...at: number[]) => act(() => feed.props.onViewableItemsChanged({viewableItems: at.map(index => ({item: data[index], index}))}));
+  const at = (y: number) => act(() => feed.props.onScroll({nativeEvent: {contentOffset: {y}}}));
+  show(0);
+  expect(has(tree, 'Previous message')).toBe(false); // at the newest
+  at(900);
+  act(() => byLabel(tree, 'Previous message').props.onPress());
+  expect(to).toHaveBeenLastCalledWith(expect.objectContaining({index: 2, viewPosition: 1}));
+  // Cut short on the way: sent again once at rest, and left alone once nothing moves.
+  at(1100);
+  act(() => jest.advanceTimersByTime(300));
+  expect(to).toHaveBeenCalledTimes(2);
+  act(() => jest.advanceTimersByTime(3000));
+  expect(to).toHaveBeenCalledTimes(2);
+  // A drag on the way wins.
+  act(() => byLabel(tree, 'Previous message').props.onPress());
+  at(1000);
+  act(() => feed.props.onScrollBeginDrag());
+  act(() => jest.advanceTimersByTime(3000));
+  expect(to).toHaveBeenCalledTimes(3);
+  show(1, 2, 3); // q2 on screen, with the end of a1 over it
+  act(() => byLabel(tree, 'Previous message').props.onPress());
+  expect(to).toHaveBeenLastCalledWith(expect.objectContaining({index: 4}));
+  show(3, 4);
+  expect(has(tree, 'Previous message')).toBe(false); // nothing further up
+  jest.useRealTimers();
+});
+
 test('sending goes to the newest message and stays there as rows land, until the person drags', async () => {
   jest.useFakeTimers();
   const {tree} = mount();

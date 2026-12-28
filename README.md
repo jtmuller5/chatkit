@@ -147,6 +147,11 @@ shows each message's time at the right edge, with the day over the time when the
 not from today. A tall message repeats its time down its side. Letting go slides the rows back. A chat where no message has `at` does not
 move.
 
+### Back to what you asked (0.14.0)
+
+Scrolled up, "Previous message" sits over the top of the chat. A tap goes to the person's own
+message above what is on screen, and the next tap to the one before it. There is nothing to set up.
+
 ### Attaching pictures (0.13.0, chatkit-mic 1.3.0)
 
 ```tsx

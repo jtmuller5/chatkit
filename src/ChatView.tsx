@@ -1,5 +1,5 @@
 import React, {memo, useCallback, useEffect, useMemo, useReducer, useRef, useState} from 'react';
-import {ActivityIndicator, FlatList, NativeModules, Platform, Pressable, ScrollView, Text, View} from 'react-native';
+import {ActivityIndicator, FlatList, NativeModules, Platform, Pressable, ScrollView, Text, View, type ViewToken} from 'react-native';
 import {ArrowDown, GitFork, History} from 'lucide-react-native';
 
 import {Composer} from './Composer';
@@ -7,6 +7,7 @@ import {Anchor, MessageBubble} from './MessageBubble';
 import {builtInActions, MessageMenu} from './MessageMenu';
 import {effortName, ModelPicker, modelName} from './ModelPicker';
 import {ModelLogo} from './ModelLogo';
+import {PREVIOUS_ROOM, previousOwn, PreviousMessage} from './PreviousMessage';
 import {Sheet} from './Sheet';
 import {useKit} from './theme';
 import {PulledRow, PullForTimes} from './Times';
@@ -175,6 +176,14 @@ export function ChatView({
   const followEnd = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const resting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const offset = useRef(0);
+  // The message a "Previous message" tap is on its way to; see `pursue`.
+  const goal = useRef<{key: string; left: number; moved: boolean; failed: boolean} | null>(null);
+  const pursuing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const dropGoal = useCallback(() => {
+    if (pursuing.current != null) clearTimeout(pursuing.current);
+    pursuing.current = undefined;
+    goal.current = null;
+  }, []);
   const toNewest = useCallback((animated: boolean) => list.current?.scrollToOffset({offset: 0, animated}), []);
   const settle = useCallback((gliding = false) => {
     // Only a glide on its way down puts it off: a streaming reply pushes the list up
@@ -190,6 +199,7 @@ export function ChatView({
     }, REST_MS);
   }, [toNewest]);
   const follow = useCallback(() => {
+    dropGoal();
     if (followEnd.current != null) clearTimeout(followEnd.current);
     followEnd.current = undefined;
     following.current = true;
@@ -197,13 +207,14 @@ export function ChatView({
     // Read from further up: there at once, before the sent row lands.
     if (offset.current > 0) toNewest(false);
     settle();
-  }, [toNewest, settle]);
+  }, [toNewest, settle, dropGoal]);
   const unfollow = useCallback(() => {
+    dropGoal();
     if (followEnd.current != null) clearTimeout(followEnd.current);
     if (resting.current != null) clearTimeout(resting.current);
     resting.current = undefined;
     following.current = false;
-  }, []);
+  }, [dropGoal]);
   // The server's copy of the message and the start of the reply come a moment later.
   const followBriefly = useCallback(() => {
     if (followEnd.current != null) clearTimeout(followEnd.current);
@@ -350,6 +361,10 @@ export function ChatView({
   const scrolled = useCallback((y: number) => {
     const gliding = y < offset.current;
     offset.current = y;
+    if (goal.current) {
+      goal.current.moved = true;
+      arrive.current();
+    }
     if (following.current) {
       if (y > 0) settle(gliding);
       y = 0;
@@ -361,6 +376,47 @@ export function ChatView({
       setAway(far);
     }
   }, [settle]);
+
+  // THE PERSON'S PREVIOUS MESSAGE, above what is on screen. The highest row is kept in a
+  // ref, and only there being one or not is state: scrolling draws nothing.
+  const topRow = useRef<string | null>(null);
+  const rows = useRef(data);
+  rows.current = data;
+  const [hasPrevious, setHasPrevious] = useState(false);
+  const seen = useCallback((top: string | null) => {
+    topRow.current = top;
+    setHasPrevious(previousOwn(rows.current, top, keyOf) >= 0);
+  }, []);
+  useEffect(() => setHasPrevious(previousOwn(data, topRow.current, keyOf) >= 0), [data]);
+  // GOING THERE TAKES MORE THAN ONE SCROLL: a row laid out on the way shifts the list, and
+  // that cancels an animated scroll; a row far up is not laid out at all yet. So each time
+  // the list comes to rest it is sent again, until a scroll moves nothing: it is there.
+  const pursue = useCallback(() => {
+    const g = goal.current;
+    if (!g) return;
+    const index = rows.current.findIndex(it => keyOf(it) === g.key);
+    if (index < 0 || g.left-- <= 0) return dropGoal();
+    g.moved = g.failed = false;
+    arrive.current();
+    list.current?.scrollToIndex({index, viewPosition: 1, viewOffset: -PREVIOUS_ROOM, animated: true});
+  }, [dropGoal]);
+  const arrive = useRef(() => {});
+  arrive.current = () => {
+    if (pursuing.current != null) clearTimeout(pursuing.current);
+    pursuing.current = setTimeout(() => (goal.current?.moved || goal.current?.failed ? pursue() : dropGoal()), REST_MS);
+  };
+  const notYet = useCallback(({highestMeasuredFrameIndex: near}: {highestMeasuredFrameIndex: number}) => {
+    if (!goal.current || near < 0) return;
+    goal.current.failed = true;
+    list.current?.scrollToIndex({index: near, viewPosition: 1, animated: false});
+  }, []);
+  const toPrevious = useCallback(() => {
+    const index = previousOwn(rows.current, topRow.current, keyOf);
+    if (index < 0) return;
+    unfollow();
+    goal.current = {key: keyOf(rows.current[index]), left: 12, moved: false, failed: false};
+    pursue();
+  }, [unfollow, pursue]);
 
   // The held message as it is now: a reply still streaming is copied whole, not as it
   // was at the press.
@@ -432,17 +488,23 @@ export function ChatView({
           onHold={hold}
           unsentActions={unsentFor}
           onScroll={scrolled}
+          onTopRow={seen}
+          onNotYet={notYet}
           onDrag={unfollow}
           onResize={resized}
         />
       )}
+      {away && hasPrevious && !blank && <PreviousMessage onPress={toPrevious} />}
       <View style={{paddingHorizontal: GUTTER, paddingTop: 6, paddingBottom: insets.bottom + 8}}>
         {away && !blank && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Newest message"
             hitSlop={6}
-            onPress={() => list.current?.scrollToOffset({offset: 0, animated: true})}
+            onPress={() => {
+              dropGoal();
+              toNewest(true);
+            }}
             style={{position: 'absolute', right: 14, top: -46, width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: t.surface, borderWidth: 1, borderColor: t.line, elevation: 3}}>
             <ArrowDown color={t.text} size={19} strokeWidth={2.25} />
           </Pressable>
@@ -517,6 +579,10 @@ type FeedProps = {
   onHold: (message: ChatMessage, anchor: Anchor) => void;
   unsentActions: (m: ChatMessage) => {onRetry?: () => void; onDiscard?: () => void};
   onScroll: (y: number) => void;
+  /** The key of the highest row on screen, whenever it changes. */
+  onTopRow: (key: string | null) => void;
+  /** A row scrolled to is not laid out yet; the highest that is. */
+  onNotYet: (info: {highestMeasuredFrameIndex: number}) => void;
   onDrag: () => void;
   onResize: () => void;
 };
@@ -529,7 +595,15 @@ const keyOf = (item: ChatItem) => (item.kind === 'message' ? `m-${item.message.i
  * what it shows (`MessageBubble`), so a poll that hands over fresh objects for the same
  * words redraws only what changed.
  */
-const Feed = memo(function Feed({list, data, busy, working, onHold, unsentActions, onScroll, onDrag, onResize}: FeedProps) {
+const Feed = memo(function Feed({list, data, busy, working, onHold, unsentActions, onScroll, onTopRow, onNotYet, onDrag, onResize}: FeedProps) {
+  const viewed = useCallback(
+    ({viewableItems}: {viewableItems: ViewToken<ChatItem>[]}) => {
+      let top: ViewToken<ChatItem> | null = null;
+      for (const v of viewableItems) if (v.index != null && (top?.index == null || v.index > top.index)) top = v;
+      onTopRow(top ? keyOf(top.item) : null);
+    },
+    [onTopRow],
+  );
   const renderItem = useCallback(
     ({item}: {item: ChatItem}) =>
       item.kind === 'message' ? (
@@ -552,6 +626,9 @@ const Feed = memo(function Feed({list, data, busy, working, onHold, unsentAction
       onScroll={e => onScroll(e.nativeEvent.contentOffset.y)}
       scrollEventThrottle={64}
       onScrollBeginDrag={onDrag}
+      onViewableItemsChanged={viewed}
+      viewabilityConfig={ANY_OF_IT}
+      onScrollToIndexFailed={onNotYet}
       onContentSizeChange={onResize}
       keyExtractor={keyOf}
       keyboardShouldPersistTaps="handled"
@@ -576,6 +653,9 @@ const Feed = memo(function Feed({list, data, busy, working, onHold, unsentAction
     </PullForTimes>
   );
 });
+
+/** A row counts as on screen with any of it showing. */
+const ANY_OF_IT = {itemVisiblePercentThreshold: 0, minimumViewTime: 0};
 
 const FEED_PAD = {paddingVertical: 10, paddingHorizontal: GUTTER};
 
