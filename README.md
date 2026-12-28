@@ -129,6 +129,8 @@ base64 chunks) streamed to a transcriber speaking OpenAI's realtime transcriptio
 `chatkit-mic` (in `mic/`) is the one native piece, kept out of chatkit so chatkit still
 builds everywhere: a Java module recording with `AudioRecord`, the permission asked on
 first use. Where it is missing (the Mac, iOS) `micListen` is undefined and there is no mic.
+The screen stays on while it records (1.3.1): a screen that times out would put the app in
+the background and end the listen. The power button still does.
 
 ### Sending and the keyboard (0.11.3)
 

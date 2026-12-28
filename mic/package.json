@@ -1,6 +1,6 @@
 {
   "name": "chatkit-mic",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "chatkit's native parts on Android: the microphone for dictation (16 kHz PCM in 100 ms chunks), the chat moving down with a closing keyboard, GIFs that play, and the photo picker. Kept out of chatkit so chatkit builds everywhere.",
   "main": "index.ts",
   "types": "index.ts",

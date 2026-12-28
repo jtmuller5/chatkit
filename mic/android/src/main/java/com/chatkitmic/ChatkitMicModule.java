@@ -1,12 +1,14 @@
 package com.chatkitmic;
 
 import android.Manifest;
+import android.app.Activity;
 import android.content.pm.PackageManager;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
 import android.util.Base64;
 import android.util.Log;
+import android.view.View;
 
 import androidx.core.content.ContextCompat;
 
@@ -15,14 +17,19 @@ import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.ReactContextBaseJavaModule;
 import com.facebook.react.bridge.ReactMethod;
+import com.facebook.react.bridge.UiThreadUtil;
 import com.facebook.react.bridge.WritableMap;
 import com.facebook.react.modules.core.DeviceEventManagerModule;
+
+import java.lang.ref.WeakReference;
 
 /**
  * The microphone, recording 16-bit mono PCM at 16 kHz for as long as it is asked to, and
  * handing it to JavaScript as base64 in 100 ms chunks (`chatkitMicAudio` {gen, data}).
  * `chatkitMicEnded` {gen, error} says the recording stopped by itself (the microphone
  * failed). Each start has a number, so chunks of an earlier recording can be told apart.
+ * The screen stays on while it records: a screen that times out puts the app in the
+ * background, which ends the listen.
  */
 public class ChatkitMicModule extends ReactContextBaseJavaModule {
     private static final String TAG = "ChatkitMic";
@@ -30,6 +37,8 @@ public class ChatkitMicModule extends ReactContextBaseJavaModule {
 
     private volatile boolean recording = false;
     private volatile int gen = 0;
+    /** The view holding the screen on, while one does. Touched on the UI thread only. */
+    private WeakReference<View> awake = new WeakReference<>(null);
 
     public ChatkitMicModule(ReactApplicationContext context) {
         super(context);
@@ -47,7 +56,7 @@ public class ChatkitMicModule extends ReactContextBaseJavaModule {
             promise.reject("permission", "Dictation needs the microphone. Allow it in the app's settings.");
             return;
         }
-        recording = false;
+        stop();
         final int mine = ++gen;
         final AudioRecord rec;
         try {
@@ -64,6 +73,7 @@ public class ChatkitMicModule extends ReactContextBaseJavaModule {
             return;
         }
         recording = true;
+        syncAwake();
         Thread reader = new Thread(() -> {
             String error = null;
             try {
@@ -90,6 +100,8 @@ public class ChatkitMicModule extends ReactContextBaseJavaModule {
                 rec.release();
             }
             if (error != null && mine == gen) {
+                recording = false;
+                syncAwake();
                 WritableMap ended = Arguments.createMap();
                 ended.putInt("gen", mine);
                 ended.putString("error", error);
@@ -104,6 +116,22 @@ public class ChatkitMicModule extends ReactContextBaseJavaModule {
     public void stop() {
         recording = false;
         gen++;
+        syncAwake();
+    }
+
+    /** Keeps the screen on if it is recording now, and lets it sleep if not. A view's
+     *  keepScreenOn, not the window's FLAG_KEEP_SCREEN_ON: the app may hold that flag for
+     *  something of its own (Gus's voice chat does), and clearing it here would end that. */
+    private void syncAwake() {
+        UiThreadUtil.runOnUiThread(() -> {
+            View held = awake.get();
+            Activity activity = recording ? getReactApplicationContext().getCurrentActivity() : null;
+            View view = activity == null ? null : activity.getWindow().getDecorView();
+            if (held == view) return;
+            if (held != null) held.setKeepScreenOn(false);
+            if (view != null) view.setKeepScreenOn(true);
+            awake = new WeakReference<>(view);
+        });
     }
 
     /** Stops recording [which] only if it is still the current one: a late stop from an
