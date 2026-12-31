@@ -31,9 +31,37 @@ export type RealtimeOptions = {
   fix?: (text: string) => string;
 };
 
+/** How long the last words are waited for once the mic is off. */
+const FINISH_MS = 15000;
+
 // Characters the transcriber sometimes hallucinates on noise (CJK, full-width forms).
 const STRAY = /[぀-ヿ㐀-䶿一-鿿가-힯　-〿＀-￯]+/g;
 export const cleanHeard = (text: string) => text.replace(STRAY, '').replace(/\s{2,}/g, ' ').trim();
+
+const B64 = new Uint8Array(128);
+[...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'].forEach((c, i) => (B64[c.charCodeAt(0)] = i));
+
+/**
+ * How loud a chunk of base64 16-bit PCM is, 0 (a quiet room) to 1 (speaking up). Read from
+ * one sample in twelve: eight characters are three samples, so every fourth eight starts
+ * on one, and nothing is decoded whole.
+ */
+export function loudness(base64: string): number {
+  let sum = 0;
+  let n = 0;
+  for (let i = 0; i + 3 < base64.length; i += 32) {
+    const [a, b, c] = [B64[base64.charCodeAt(i) & 127], B64[base64.charCodeAt(i + 1) & 127], B64[base64.charCodeAt(i + 2) & 127]];
+    const lo = (a << 2) | (b >> 4);
+    const hi = ((b & 15) << 4) | (c >> 2);
+    const v = (((hi << 8) | lo) << 16) >> 16;
+    sum += v * v;
+    n++;
+  }
+  if (!sum) return 0;
+  // Decibels, as an ear hears it: -50 dB is a quiet room, -15 a raised voice.
+  const db = 20 * Math.log10(Math.sqrt(sum / n) / 32768);
+  return Math.min(1, Math.max(0, (db + 50) / 35));
+}
 
 /**
  * DICTATION THAT KEEPS GOING: the microphone streamed to a realtime transcriber, as a
@@ -76,7 +104,7 @@ export function realtimeListen(o: RealtimeOptions): NonNullable<ChatServices['li
         JSON.stringify({
           type: 'session.update',
           session: {
-            partial_interval_ms: o.partialMs ?? 700,
+            partial_interval_ms: o.partialMs ?? 400,
             final_transcript: false,
             input_audio_transcription: {language: o.language ?? 'English'},
             turn_detection: {type: 'server_vad', silence_duration_ms: o.pauseMs ?? 900},
@@ -111,6 +139,7 @@ export function realtimeListen(o: RealtimeOptions): NonNullable<ChatServices['li
     try {
       off = await o.mic.start(b64 => {
         if (over) return;
+        heard.level?.(loudness(b64));
         const m = `{"type":"input_audio_buffer.append","audio":"${b64}"}`;
         if (open) ws.send(m);
         else if (early.length < 100) early.push(m);
@@ -133,7 +162,8 @@ export function realtimeListen(o: RealtimeOptions): NonNullable<ChatServices['li
     limit = setTimeout(() => finish(), (o.maxSeconds ?? 600) * 1000);
 
     // Stopping keeps what was said: the transcriber finishes the sentence under way, then
-    // ends the session. If it does not answer within a few seconds, the listen ends anyway.
+    // ends the session. If it never answers, the listen ends anyway (4 s was too short for a
+    // busy transcriber, and lost the last words: 2026-12-31).
     let finishing = false;
     function finish() {
       stopMic();
@@ -145,7 +175,7 @@ export function realtimeListen(o: RealtimeOptions): NonNullable<ChatServices['li
       } catch {
         return end();
       }
-      setTimeout(() => end(), 4000);
+      setTimeout(() => end(), FINISH_MS);
     }
     return finish;
   };

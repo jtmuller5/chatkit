@@ -1,6 +1,6 @@
 export {ChatProvider} from './ChatProvider';
 export {ChatView, messageItems, sameMessage} from './ChatView';
-export {cleanHeard, realtimeListen} from './listen';
+export {cleanHeard, loudness, realtimeListen} from './listen';
 export type {Microphone, RealtimeOptions} from './listen';
 export type {ChatViewProps} from './ChatView';
 export {Composer} from './Composer';

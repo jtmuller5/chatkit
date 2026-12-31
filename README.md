@@ -109,12 +109,16 @@ rewind this chat: …" above the box. The server does the cutting; the chat only
 
 ### The mic in the box: `services.listen`, `realtimeListen`, `chatkit-mic`
 
-Lend `listen` and a mic sits inside the text box. A tap starts it; the sentence under way
-shows in the box as it is heard, and each finished sentence is kept. It listens until it
-is tapped again or the message is sent, whatever else happens: scrolling the chat, the
-keyboard closing, a long-press menu. Send sends what was heard so far. Tapped off, it
-finishes the last sentence (a few seconds at most) before it stops; going to the
-background stops it the same way.
+Lend `listen` and a mic sits inside the text box. A tap turns the composer into a recorder
+(0.15.0, after the Claude app's): the words show in grey as they are heard, over a row of
+X, the waveform, Stop and Send.
+
+- **Stop** waits for the last words and puts it all into the box, to be edited.
+- **Send** waits for them too (1.5 s at most) and sends it, with what the box held.
+- **X** throws the words away at any point; the box is as it was.
+
+It listens until one of those, whatever else happens: scrolling the chat, a long-press menu.
+Leaving the page or going to the background keeps the words, as Stop does.
 
 ```ts
 import {micListen} from 'chatkit-mic';          // the microphone, Android only

@@ -158,6 +158,9 @@ export type ListenEvents = {
   /** A sentence finished (empty when it came to nothing: it still ends the sentence). */
   final: (text: string) => void;
   ended: (error?: string) => void;
+  /** How loud it is right now, 0 to 1, about ten times a second: the waveform. Optional
+   * for the app to call; without it the line stays flat. */
+  level?: (loud: number) => void;
 };
 
 /**
