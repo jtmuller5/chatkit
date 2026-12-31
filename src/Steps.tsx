@@ -219,7 +219,7 @@ export function StepActivity({step, showThinking, note}: {step: ChatStep | null;
     : [step.title.trim(), step.body.trim()].filter(Boolean).join('\n');
   const Icon = thinking ? Brain : SquareTerminal;
   return (
-    <View style={{height: 112, marginBottom: 8, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: step.error ? t.error : t.line, backgroundColor: t.surface}}>
+    <View style={{height: 112, marginTop: 8, marginBottom: 8, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: step.error ? t.error : t.line, backgroundColor: t.surface}}>
       <View style={{flexDirection: 'row', alignItems: 'center'}}>
         <Icon color={t.muted} size={16} strokeWidth={2} />
         <Text numberOfLines={1} style={{flex: 1, marginLeft: 8, color: t.text, fontSize: 12.5, fontWeight: '500'}}>
