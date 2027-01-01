@@ -1,5 +1,5 @@
 import React, {memo, useCallback, useMemo, useRef, useState} from 'react';
-import {Linking, Platform, StyleProp, StyleSheet, Text, TextStyle} from 'react-native';
+import {Linking, Platform, Pressable, StyleProp, StyleSheet, Text, TextStyle, View} from 'react-native';
 import MarkdownDisplay, {MarkdownIt, type ASTNode, type RenderRules} from 'react-native-markdown-display';
 import {Copy, Share2} from 'lucide-react-native';
 
@@ -11,8 +11,10 @@ import {useChatTheme, useKit} from './theme';
  *
  * TAP INLINE CODE FOR ITS MENU (2026-12-06: "tap on any inline code line to open a
  * menu. The first option should be a way to copy the code"): Copy code, then Share when
- * the app lends it. [codeMenu] false leaves the code as plain text (the long-press menu's
- * copy of a message, which is under a menu already), and its links do nothing there.
+ * the app lends it. A fenced code block has the same menu behind its whole body and a
+ * copy icon at its top right (2026-12-31). [codeMenu] false leaves the code as plain text
+ * (the long-press menu's copy of a message, which is under a menu already), and its links
+ * do nothing there.
  *
  * A bare web address is a link too. Holding a link is [onLongPress], the message's own
  * menu: without it, letting go of a held link would open it.
@@ -34,7 +36,8 @@ export const Markdown = memo(function Markdown({text, small, codeMenu = true, on
       blockquote: {backgroundColor: 'transparent', borderLeftColor: t.line, borderLeftWidth: 3, paddingLeft: 10, marginLeft: 0},
       code_inline: {backgroundColor: t.surfaceHigh, color: t.text, borderWidth: 0, fontFamily: MONO, fontSize: size - 2},
       code_block: {backgroundColor: t.surfaceHigh, color: t.text, borderWidth: 0, borderRadius: 8, padding: 10, fontFamily: MONO, fontSize: size - 3},
-      fence: {backgroundColor: t.surfaceHigh, color: t.text, borderWidth: 0, borderRadius: 8, padding: 10, fontFamily: MONO, fontSize: size - 3},
+      // The extra top padding leaves room for the copy icon at its top right.
+      fence: {backgroundColor: t.surfaceHigh, color: t.text, borderWidth: 0, borderRadius: 8, padding: 10, paddingTop: 12, fontFamily: MONO, fontSize: size - 3},
       hr: {backgroundColor: t.line},
       table: {borderColor: t.line},
       tr: {borderColor: t.line},
@@ -43,9 +46,50 @@ export const Markdown = memo(function Markdown({text, small, codeMenu = true, on
     }),
     [t, size],
   );
+  // THE CODE OF A FENCED BLOCK IS TAPPABLE, WITH A COPY ICON AT ITS TOP RIGHT (2026-12-31).
+  // The block opens the same sheet as inline code. Without the sheet (no copy, no share, or
+  // codeMenu false — the message's own menu is already open) it stays plain text as it was.
+  // The handler reads the services through a ref: a fresh `services` object must not redraw
+  // the rules, which the memoized bubbles depend on.
+  const copyRef = useRef(services);
+  copyRef.current = services;
+  const blockCopy = useCallback(
+    (node: ASTNode, _children: unknown, _parent: unknown, styles: Record<string, object>, inherited: object = {}) => {
+      // The library trims one newline the parser leaves at the end.
+      const text = typeof node.content === 'string' ? node.content : String(node.content);
+      const code = text.endsWith('\n') ? text.slice(0, -1) : text;
+      if (!menu) return <Text key={node.key} style={[inherited, styles.fence]}>{code}</Text>;
+      const open = () => {
+        copyRef.current.haptic?.();
+        setCode(code);
+      };
+      return (
+        <View key={node.key} style={{alignItems: 'flex-end'}}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Copy the code block"
+            accessibilityHint="Opens a menu to copy it"
+            onPress={open}
+            style={[inherited, styles.fence, {alignSelf: 'stretch'}]}>
+            <Text suppressHighlighting={false}>{code}</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Copy the code block"
+            accessibilityHint="Opens a menu to copy it"
+            hitSlop={6}
+            onPress={open}
+            style={{position: 'absolute', top: 2, right: 2, padding: 6, borderRadius: 6}}>
+            <Copy color={t.faint} size={15} strokeWidth={2} />
+          </Pressable>
+        </View>
+      );
+    },
+    [menu, t.faint],
+  );
   const codeRule = useMemo(
-    () =>
-      menu
+    () => ({
+      ...(menu
         ? {
             code_inline: (node: ASTNode, _children: unknown, _parent: unknown, styles: Record<string, object>, inherited: object = {}) => (
               <Text
@@ -54,7 +98,7 @@ export const Markdown = memo(function Markdown({text, small, codeMenu = true, on
                 accessibilityHint="Opens a menu to copy it"
                 suppressHighlighting={false}
                 onPress={() => {
-                  services.haptic?.();
+                  copyRef.current.haptic?.();
                   setCode(node.content);
                 }}
                 style={[inherited, styles.code_inline]}>
@@ -62,20 +106,20 @@ export const Markdown = memo(function Markdown({text, small, codeMenu = true, on
               </Text>
             ),
           }
-        : undefined,
-    [menu, services],
-  );
-  const rules = useMemo<RenderRules>(
-    () => ({
-      link: (node: ASTNode, children: React.ReactNode, _parent: unknown, styles: Record<string, object>) => (
-        <Text key={node.key} style={styles.link} {...(codeMenu ? linkProps(node.attributes.href, onLongPress) : null)}>
-          {children}
-        </Text>
-      ),
-      ...codeRule,
+        : {}),
+      fence: blockCopy,
     }),
-    [codeMenu, codeRule, onLongPress],
+    [menu, blockCopy],
   );
+  const linkRule = useMemo<RenderRules['link']>(
+    () => (node: ASTNode, children: React.ReactNode, _parent: unknown, styles: Record<string, object>) => (
+      <Text key={node.key} style={styles.link} {...(codeMenu ? linkProps(node.attributes.href, onLongPress) : null)}>
+        {children}
+      </Text>
+    ),
+    [codeMenu, onLongPress],
+  );
+  const rules = useMemo<RenderRules>(() => ({link: linkRule, ...codeRule}), [linkRule, codeRule]);
   const run = (fn?: (s: string) => void) => () => {
     const c = code;
     setCode(null);

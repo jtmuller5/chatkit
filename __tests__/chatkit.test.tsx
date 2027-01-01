@@ -804,6 +804,19 @@ test('tapping inline code opens its menu, and Copy code copies just the code', (
   expect(copy).toHaveBeenCalledWith('npm run dev');
 });
 
+test('a fenced code block has a copy icon at its top right, and copying takes the code alone', () => {
+  const copy = jest.fn();
+  const {tree} = mount({items: messageItems([{id: 'c1', role: 'assistant', text: 'Run it:\n\n```sh\nnpm run dev\n```\nDone.'}])}, {copy});
+  const icons = tree.root.findAll(n => n.props.accessibilityLabel === 'Copy the code block' && typeof n.props.onPress === 'function');
+  expect(icons.length).toBeGreaterThan(0);
+  act(() => icons[0].props.onPress());
+  act(() => byLabel(tree, 'Copy code').props.onPress());
+  expect(copy).toHaveBeenCalledWith('npm run dev');
+  // Without copy and share there is no menu, so no icon either.
+  const plain = mount({items: messageItems([{id: 'c1', role: 'assistant', text: '```\nx = 1\n```'}])}).tree;
+  expect(plain.root.findAll(n => n.props.accessibilityLabel === 'Copy the code block')).toHaveLength(0);
+});
+
 test('typing and dictating draw the composer, not the conversation', () => {
   const {tree} = mount();
   const before = mockMarkdownRenders;

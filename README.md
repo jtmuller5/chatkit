@@ -153,6 +153,13 @@ shows each message's time at the right edge, with the day over the time when the
 not from today. A tall message repeats its time down its side. Letting go slides the rows back. A chat where no message has `at` does not
 move.
 
+### Copying code (0.16.0)
+
+Inline code in a reply opens a sheet with Copy code (and Share when the app lends it) when
+tapped. A fenced code block has a copy icon at its top right, and its whole body opens the
+same sheet; what is copied is the code alone, without the fences. An app that lends neither
+`copy` nor `share` sees no icon, and the code stays plain text.
+
 ### Back to what you asked (0.14.0)
 
 Scrolled up, "Previous message" sits over the top of the chat. A tap goes to the person's own
