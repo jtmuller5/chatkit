@@ -36,7 +36,8 @@ export const Markdown = memo(function Markdown({text, small, codeMenu = true, on
       blockquote: {backgroundColor: 'transparent', borderLeftColor: t.line, borderLeftWidth: 3, paddingLeft: 10, marginLeft: 0},
       code_inline: {backgroundColor: t.surfaceHigh, color: t.text, borderWidth: 0, fontFamily: MONO, fontSize: size - 2},
       code_block: {backgroundColor: t.surfaceHigh, color: t.text, borderWidth: 0, borderRadius: 8, padding: 10, fontFamily: MONO, fontSize: size - 3},
-      // The extra top padding leaves room for the copy icon at its top right.
+      // The extra top padding leaves room for the copy icon at its top right. The code is
+      // drawn on its own Text: the Pressable around it would not pass the colour on (0.16.0).
       fence: {backgroundColor: t.surfaceHigh, color: t.text, borderWidth: 0, borderRadius: 8, padding: 10, paddingTop: 12, fontFamily: MONO, fontSize: size - 3},
       hr: {backgroundColor: t.line},
       table: {borderColor: t.line},
@@ -71,7 +72,7 @@ export const Markdown = memo(function Markdown({text, small, codeMenu = true, on
             accessibilityHint="Opens a menu to copy it"
             onPress={open}
             style={[inherited, styles.fence, {alignSelf: 'stretch'}]}>
-            <Text suppressHighlighting={false}>{code}</Text>
+            <Text style={{color: t.text}} suppressHighlighting={false}>{code}</Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -85,7 +86,7 @@ export const Markdown = memo(function Markdown({text, small, codeMenu = true, on
         </View>
       );
     },
-    [menu, t.faint],
+    [menu, t.faint, t.text],
   );
   const codeRule = useMemo(
     () => ({
