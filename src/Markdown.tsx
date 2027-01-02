@@ -1,6 +1,6 @@
 import React, {memo, useCallback, useMemo, useRef, useState} from 'react';
 import {Linking, Platform, Pressable, StyleProp, StyleSheet, Text, TextStyle, View} from 'react-native';
-import MarkdownDisplay, {MarkdownIt, type ASTNode, type RenderRules} from 'react-native-markdown-display';
+import MarkdownDisplay, {MarkdownIt, renderRules, type ASTNode, type RenderRules} from 'react-native-markdown-display';
 import {Copy, Share2} from 'lucide-react-native';
 
 import {Sheet, SheetRow} from './Sheet';
@@ -18,6 +18,9 @@ import {useChatTheme, useKit} from './theme';
  *
  * A bare web address is a link too. Holding a link is [onLongPress], the message's own
  * menu: without it, letting go of a held link would open it.
+ *
+ * A picture in the text (`![sheet](http://…)`) opens full screen on a tap when the app
+ * lends `openImage`, as a message's own pictures do (0.18.0).
  */
 export const Markdown = memo(function Markdown({text, small, codeMenu = true, onLongPress}: {text: string; small?: boolean; codeMenu?: boolean; onLongPress?: () => void}) {
   const t = useChatTheme();
@@ -120,7 +123,27 @@ export const Markdown = memo(function Markdown({text, small, codeMenu = true, on
     ),
     [codeMenu, onLongPress],
   );
-  const rules = useMemo<RenderRules>(() => ({link: linkRule, ...codeRule}), [linkRule, codeRule]);
+  // A PICTURE IN THE TEXT OPENS FULL SCREEN (0.18.0): a contact sheet drawn as wide as the
+  // chat is too small to read. The library draws it; this only makes it tappable, and only
+  // when the app lends a viewer. Held, it is the message, like a link.
+  const canOpen = codeMenu && !!services.openImage;
+  const imageRule = useMemo(
+    () =>
+      canOpen
+        ? (node: ASTNode, ...rest: unknown[]) => {
+            const drawn = (renderRules.image as unknown as (...a: unknown[]) => React.ReactElement<{source: {uri: string}}> | null)(node, ...rest);
+            if (!drawn) return null;
+            const uri = drawn.props.source.uri;
+            return (
+              <Pressable key={node.key} accessibilityRole="imagebutton" accessibilityLabel="Open the picture" onPress={() => copyRef.current.openImage?.({uri})} onLongPress={onLongPress}>
+                {drawn}
+              </Pressable>
+            );
+          }
+        : null,
+    [canOpen, onLongPress],
+  );
+  const rules = useMemo<RenderRules>(() => ({link: linkRule, ...codeRule, ...(imageRule ? {image: imageRule as unknown as RenderRules['image']} : null)}), [linkRule, codeRule, imageRule]);
   const run = (fn?: (s: string) => void) => () => {
     const c = code;
     setCode(null);
@@ -185,6 +208,16 @@ export const LinkedText = memo(function LinkedText({
     </Text>
   );
 });
+
+/**
+ * A REPLY WITHOUT THE HARNESS'S NOTE ABOUT A PICTURE IT READ (0.18.0). Claude Code answers
+ * an image read with `[Image: original 2560x960, displayed at 2000x750. Multiply
+ * coordinates by 1.28 to map to original image.]`, meant for the model; a local model
+ * copied it into its answer, where it says nothing to the reader. Only a whole line of
+ * exactly that shape is taken out: the same words inside a sentence stay.
+ */
+const IMAGE_NOTE = /^[ \t]*\[Image: original \d+x\d+, displayed at \d+x\d+\. Multiply coordinates by \d+(?:\.\d+)? to map to original image\.\][ \t]*(?:\r?\n|$)/gm;
+export const withoutImageNotes = (text: string) => (text.includes('[Image: original ') ? text.replace(IMAGE_NOTE, '') : text);
 
 const linkProps = (url: string, onLongPress?: () => void) => ({
   accessibilityRole: 'link' as const,

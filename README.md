@@ -226,6 +226,17 @@ for tagging somebody with `@`.
 `modelThinking={true|false}` draws a brain after the model's name on the chip, struck through for off, in place of
 words such as "thinking low" that a narrow chip cut short (0.17.0). Leave it out for a model with no such choice.
 
+### Pictures in a reply
+
+A reply shows a picture two ways: the app gives `images` on the message (thumbnails over
+the text), or the text itself carries one as Markdown, `![sheet](http://…/sheet.jpg)`
+(http, https or a data address; a path on some machine is not a picture the phone can
+fetch). Since 0.18.0 a picture in the text opens full screen on a tap when the app lends
+`openImage`, and a reply is drawn without a line that is only Claude Code's note about a
+picture it read (`[Image: original 2560x960, displayed at 2000x750. Multiply coordinates
+by 1.28 to map to original image.]`), which a local model may copy into its answer
+(`withoutImageNotes`).
+
 ### While typing: `completions`, `onDraftChange`
 
 `completions(draft)` returns what to offer. A completion with no `at` replaces the whole

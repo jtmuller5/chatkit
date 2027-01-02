@@ -1380,3 +1380,31 @@ test('a layer keeps its height when its window says a bar less, and follows a ke
   expect(steadyHeight(866, 560)).toBe(560); // a keyboard
   expect(steadyHeight(560, 866)).toBe(866); // and gone again
 });
+
+test("a reply is drawn without the harness's note about a picture; your own message keeps it", () => {
+  const note = '[Image: original 2560x960, displayed at 2000x750. Multiply coordinates by 1.28 to map to original image.]';
+  const {tree} = mount({
+    items: messageItems([
+      {id: '1', role: 'user', text: `What is ${note}?`},
+      {id: '2', role: 'assistant', text: `${note}\n\nThe clip is at 10:30.`},
+    ]),
+  });
+  const shown = texts(tree).join('|');
+  expect(shown).toContain('The clip is at 10:30.');
+  expect(shown.split('Multiply coordinates')).toHaveLength(2);
+  expect(shown).toContain(`What is ${note}?`);
+});
+
+test('a picture in a reply opens full screen on a tap, when the app lends a viewer', async () => {
+  const items = messageItems([{id: '2', role: 'assistant', text: 'The sheet:\n\n![sheet](http://a.test/sheet.jpg)'}]);
+  const openImage = jest.fn();
+  const {tree} = mount({items}, {openImage});
+  await flush(); // the picture asks for its size, and is drawn again with it
+  act(() => byLabel(tree, 'Open the picture').props.onPress());
+  expect(openImage).toHaveBeenCalledWith({uri: 'http://a.test/sheet.jpg'});
+  // Without a viewer the picture is drawn as before, and is no button.
+  const plain = mount({items}).tree;
+  await flush();
+  expect(byLabel(plain, 'Open the picture')).toBeUndefined();
+  expect(plain.root.findAll(n => n.props.source?.uri === 'http://a.test/sheet.jpg').length).toBeGreaterThan(0);
+});

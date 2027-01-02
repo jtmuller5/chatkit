@@ -1,8 +1,8 @@
-import React, {memo, useEffect, useRef} from 'react';
+import React, {memo, useEffect, useMemo, useRef} from 'react';
 import {Animated, Easing, Image, Platform, Pressable, Text, View} from 'react-native';
 import {CircleAlert, FileText} from 'lucide-react-native';
 
-import {LinkedText, Markdown, useStable} from './Markdown';
+import {LinkedText, Markdown, useStable, withoutImageNotes} from './Markdown';
 import {useKit} from './theme';
 import type {ChatMessage} from './types';
 
@@ -32,6 +32,8 @@ export const MessageBubble = memo(function MessageBubble({
   const box = useRef<View>(null);
   const mine = message.role === 'user';
   const unsent = message.sendError != null;
+  // A reply is drawn without the harness's note about a picture it read (see withoutImageNotes).
+  const reply = useMemo(() => (mine ? message.text : withoutImageNotes(message.text)), [mine, message.text]);
 
   // An outgoing message's pictures grow in from the composer the moment it is sent:
   // smaller, a little lower, faint, then themselves. It plays once per bubble; the
@@ -160,7 +162,7 @@ export const MessageBubble = memo(function MessageBubble({
         {message.failed ? (
           <Text style={{color: t.error, fontSize: 15, lineHeight: 21}}>{message.text}</Text>
         ) : (
-          <Markdown text={message.text} onLongPress={held} />
+          <Markdown text={reply} onLongPress={held} />
         )}
       </Pressable>
       {caption}
