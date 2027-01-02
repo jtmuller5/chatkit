@@ -1,6 +1,6 @@
 import React, {type ReactNode, memo, useEffect, useRef, useState} from 'react';
 import {Platform, Pressable, ScrollView, Text, TextInput, View} from 'react-native';
-import {ArrowUp, Camera, FileText, Images, Mic, Paperclip, Plus, SlidersHorizontal, X} from 'lucide-react-native';
+import {ArrowUp, Brain, BrainOff, Camera, FileText, Images, Mic, Paperclip, Plus, SlidersHorizontal, X} from 'lucide-react-native';
 
 import {Dictating} from './Dictating';
 import {Sheet, SheetRow} from './Sheet';
@@ -38,6 +38,7 @@ export const Composer = memo(function Composer({
   onStop,
   modelLabel,
   modelLogo,
+  modelThinking,
   onPickModel,
   onSettings,
   placeholder = 'Message',
@@ -56,6 +57,9 @@ export const Composer = memo(function Composer({
   modelLabel?: string;
   /** Drawn before the chip's words: the maker's mark (`ModelLogo`). */
   modelLogo?: ReactNode;
+  /** Whether the model thinks first, as a brain after the chip's words (one struck through
+   *  for off). Not given: no brain. */
+  modelThinking?: boolean;
   onPickModel?: () => void;
   onSettings?: () => void;
   placeholder?: string;
@@ -189,13 +193,17 @@ export const Composer = memo(function Composer({
           {!!onPickModel && (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Model: ${modelLabel ?? 'choose'}`}
+              accessibilityLabel={`Model: ${modelLabel ?? 'choose'}${modelThinking === undefined ? '' : modelThinking ? ', thinking on' : ', thinking off'}`}
               onPress={onPickModel}
               style={({pressed}) => ({flexShrink: 1, height: 34, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, borderColor: t.line, backgroundColor: pressed ? t.line : 'transparent'})}>
               {modelLogo}
               <Text numberOfLines={1} style={{flexShrink: 1, color: t.text, fontSize: 14, fontWeight: '500'}}>
                 {modelLabel || 'Model'}
               </Text>
+              {/* A picture, not the words "thinking low": cut short on a narrow chip they said
+                  neither on nor off (Joe, 2027-01-01). */}
+              {modelThinking === true && <Brain testID="thinking-on" color={t.accent} size={16} strokeWidth={2} />}
+              {modelThinking === false && <BrainOff testID="thinking-off" color={t.muted} size={16} strokeWidth={2} />}
             </Pressable>
           )}
           {!!onSettings && (

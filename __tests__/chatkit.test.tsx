@@ -205,6 +205,20 @@ test('while a turn runs Send is Stop, until something is typed', () => {
   expect(byLabel(tree, 'Send')).toBeDefined();
 });
 
+test('the chip shows whether the model thinks as a brain, struck through for off, and says so aloud', () => {
+  const has = (tree: any, id: string) => tree.root.findAll((n: any) => n.props.testID === id).length > 0;
+  const chip = (tree: any) => tree.root.findAll((n: any) => typeof n.props.accessibilityLabel === 'string' && n.props.accessibilityLabel.startsWith('Model:'))[0].props.accessibilityLabel;
+  const on = mount({models: MODELS, model: 'claude:opus', onModel: jest.fn(), modelThinking: true}).tree;
+  expect(has(on, 'thinking-on')).toBe(true);
+  expect(has(on, 'thinking-off')).toBe(false);
+  expect(chip(on)).toMatch(/, thinking on$/);
+  const off = mount({models: MODELS, model: 'claude:opus', onModel: jest.fn(), modelThinking: false}).tree;
+  expect(has(off, 'thinking-off')).toBe(true);
+  expect(chip(off)).toMatch(/, thinking off$/);
+  const none = mount({models: MODELS, model: 'claude:opus', onModel: jest.fn()}).tree;
+  expect(has(none, 'thinking-on') || has(none, 'thinking-off')).toBe(false);
+});
+
 test('the chip names the model and its sheet changes it', () => {
   jest.useFakeTimers();
   const onModel = jest.fn();

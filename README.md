@@ -221,6 +221,11 @@ when its picture changes, since that is what decides whether the message is draw
 The person's own messages stay bubbles on the right. A completion takes an `avatar` too,
 for tagging somebody with `@`.
 
+### Whether it thinks: `modelThinking`
+
+`modelThinking={true|false}` draws a brain after the model's name on the chip, struck through for off, in place of
+words such as "thinking low" that a narrow chip cut short (0.17.0). Leave it out for a model with no such choice.
+
 ### While typing: `completions`, `onDraftChange`
 
 `completions(draft)` returns what to offer. A completion with no `at` replaces the whole

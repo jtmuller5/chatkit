@@ -30,8 +30,11 @@ export type ChatViewProps = {
   /** Open the app's own picker from the chip (one with more than models in it) in place
    * of the built-in sheet. */
   onPickModel?: () => void;
-  /** Words after the model's name on the chip: "thinking low". */
+  /** Words after the model's name on the chip: "high effort". */
   modelNote?: string;
+  /** Whether the model thinks first: a brain on the chip, struck through for off. Use it in
+   *  place of a note that says so in words. */
+  modelThinking?: boolean;
   /**
    * How hard the model thinks: the levels to choose from, the one in force, and what to
    * do when another is picked. They show as a row of chips in the model sheet, and the
@@ -122,6 +125,7 @@ export function ChatView({
   onModel,
   onPickModel,
   modelNote,
+  modelThinking,
   efforts,
   effort,
   onEffort,
@@ -547,6 +551,7 @@ export function ChatView({
           onSend={send}
           onStop={onStop}
           modelLabel={chip}
+          modelThinking={chip ? modelThinking : undefined}
           modelLogo={chip ? <ModelLogo model={models?.find(m => m.id === (model ?? ''))} /> : undefined}
           onPickModel={chip ? onPickModel ?? (() => setPicking(true)) : undefined}
           onSettings={onSettings}
